@@ -1,6 +1,6 @@
 name: Build
 
-# Standalone builds for people without Python: a Windows zip, Linux AppImages and .deb / .rpm packages.
+# Standalone builds for people without Python: a Windows zip, macOS disk images, Linux AppImages and .deb / .rpm packages.
 # Runs by hand, on pull requests that touch the code or the packaging, and when a GitHub release is published
 # (then the files are attached to the release).
 on:
@@ -63,6 +63,63 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" dist/*.zip --clobber
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15            # Apple Silicon (M1 and newer)
+            arch: arm64
+          - runner: macos-15-intel      # older Macs with an Intel processor
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build
+        run: |
+          pip install ".[gui]" pyinstaller pillow
+          pyinstaller --noconfirm packaging/obdruid.spec
+          sh packaging/build-dmg.sh
+      - name: Smoke test (simulator)
+        run: |
+          BIN=dist/OBDruid.app/Contents/MacOS/obdruid
+          "$BIN" --version
+          "$BIN" --sim info
+          "$BIN" --sim did 22F190
+          "$BIN" --sim pids > pids.txt
+          grep -q "22DD01" pids.txt
+          "$BIN" --sim web --web-port 8097 &
+          for i in $(seq 1 40); do curl -fs http://127.0.0.1:8097/api/state | grep -q '"connected"' && break; sleep 1; done
+          curl -fs http://127.0.0.1:8097/api/state
+          curl -fs http://127.0.0.1:8097/app.js > /dev/null
+          curl -fs -o pidsets.json http://127.0.0.1:8097/api/pidsets && grep -q simulator pidsets.json
+          test -d "dist/OBDruid.app/Contents/Resources"
+          codesign --verify --deep dist/OBDruid.app && echo "ad-hoc signature OK"
+          # the window needs pywebview with its Cocoa backend (inside the program's archive) and pyobjc
+          pyi-archive_viewer --list --recursive "$BIN" > archive.txt
+          grep -q "webview.platforms.cocoa" archive.txt && echo "pywebview (cocoa) bundled"
+          find dist/OBDruid.app -path "*objc*" | head -1 | grep -q . && echo "pyobjc bundled"
+          # oldest macOS the app runs on (newer binaries: minos, older ones: LC_VERSION_MIN_MACOSX version)
+          for f in "$BIN" "$(find dist/OBDruid.app -name 'Python' -type f | head -1)"; do
+            otool -l "$f" | grep -E -A3 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" || true
+          done
+          hdiutil imageinfo dist/*.dmg > /dev/null && ls -l dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*.dmg
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.dmg --clobber
 
   appimage:
     strategy:

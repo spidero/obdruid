@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 
@@ -114,7 +115,8 @@ def test_dashboard_layout_per_vehicle(tmp_path):
     assert st.dashboard(st.create("Other")["id"]) is None
 
 
-@pytest.mark.skipif(os.name == "nt", reason="XDG folders and the obd-tool era are Linux only; Windows uses %APPDATA%")
+@pytest.mark.skipif(os.name == "nt" or sys.platform == "darwin",
+                    reason="XDG folders and the obd-tool era are Linux only; Windows and macOS have their own folders")
 def test_data_dir_migrates_from_obd_tool(tmp_path, monkeypatch):
     from obdruid.core.storage import default_data_dir
     for var in ("OBDRUID_DATA", "OBD_TOOL_DATA"):
@@ -168,6 +170,16 @@ def test_data_dir_on_windows(tmp_path, monkeypatch):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("APPDATA", str(tmp_path))
     assert default_data_dir() == tmp_path / "OBDruid"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the macOS folder is worked out from the home directory")
+def test_data_dir_on_macos(tmp_path, monkeypatch):
+    from obdruid.core.storage import default_data_dir
+    for var in ("OBDRUID_DATA", "OBD_TOOL_DATA"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert default_data_dir() == tmp_path / "Library" / "Application Support" / "OBDruid"
 
 
 def _fp(protocol="6", ecus=("00",), pids=range(1, 40)):

@@ -129,6 +129,8 @@ need no Python – to unpack or start right away, and (from version 0.8.0) packa
 | System | File | How to start |
 |---|---|---|
 | Windows 10/11 (64-bit) | `OBDruid-<version>-windows-x64.zip` | unpack, double-click `OBDruid.exe` |
+| macOS 11+ on Apple Silicon (M1 and newer) | `OBDruid-<version>-macos-arm64.dmg` | open, drag *OBDruid* to *Applications* |
+| macOS 10.13+ on an Intel Mac | `OBDruid-<version>-macos-x86_64.dmg` | same as above |
 | Linux (64-bit PC) | `OBDruid-<version>-x86_64.AppImage` | `chmod +x OBDruid-*.AppImage`, then run it |
 | Linux on ARM (Raspberry Pi, Orange Pi, 64-bit) | `OBDruid-<version>-aarch64.AppImage` | same as above |
 | Debian, Ubuntu, Mint, Raspberry Pi OS (64-bit) | `obdruid_<version>-1_amd64.deb`, `obdruid_<version>-1_arm64.deb` | `sudo apt install ./obdruid_*.deb` |
@@ -138,6 +140,13 @@ need no Python – to unpack or start right away, and (from version 0.8.0) packa
   code-signed yet, so SmartScreen may say *Windows protected your PC* – choose *More info → Run anyway*.
   `obdruid-cli.exe` in the same folder is the command line tool: `obdruid-cli.exe --sim info`.
   A USB adapter shows up as a COM port (`obdruid-cli.exe ports`); data is kept in `%APPDATA%\OBDruid`.
+- **macOS** (from version 0.8.1): the app opens in its own window (the system's WebKit). It is not signed with
+  an Apple developer certificate, so the first start is blocked with *“OBDruid” cannot be opened*: open
+  *System Settings → Privacy & Security*, scroll down and choose *Open Anyway* (once). Or in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/OBDruid.app`. The command line tool is inside the app:
+  `/Applications/OBDruid.app/Contents/MacOS/obdruid --sim info`. A USB adapter shows up as
+  `/dev/cu.usbserial-…` (`obdruid ports`); Bluetooth adapters: pair them in the system settings and use the
+  serial port they get. Data is kept in `~/Library/Application Support/OBDruid`.
 - **Linux AppImage:** started without arguments it opens the interface in a window, using what your
   system already has (the AppImage itself stays small): GTK with WebKit of the system Python
   (`python3-gi`, `gir1.2-webkit2-4.1` – often there on GNOME desktops), otherwise Chrome, Chromium, Edge,
@@ -165,7 +174,7 @@ From a release (no git needed) – download the wheel from the
 [latest release](https://github.com/spidero/obdruid/releases/latest) and install it with pipx:
 
 ```bash
-pipx install --system-site-packages "obdruid-0.8.0-py3-none-any.whl[gui]"   # or [web] without the window
+pipx install --system-site-packages "obdruid-0.8.1-py3-none-any.whl[gui]"   # or [web] without the window
 ```
 
 From source:
