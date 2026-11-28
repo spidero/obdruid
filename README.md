@@ -84,8 +84,6 @@ Wireless adapters are used through a port address instead of a serial device:
 | Bluetooth LE | `ble://AA:BB:CC:DD:EE:FF` | Linux. Works with dual-mode adapters too; add `?type=random` for random addresses. |
 | Wi-Fi | `socket://192.168.0.10:35000` | Join the adapter's Wi-Fi network first. |
 
-![Petrol car over Bluetooth, picked with the car switcher](docs/screenshots/car-bluetooth-dashboard.png)
-
 Find the address with a scan – in the web UI (*Connection → Find Bluetooth adapters*, then click the
 adapter) or in a terminal:
 
@@ -155,9 +153,8 @@ need no Python – to unpack or start right away, and (from version 0.8.0) packa
   newer package the same way. Remove: `sudo apt remove obdruid` / `sudo dnf remove obdruid`.
   Your data stays in `~/.local/share/obdruid`. Serial adapters need the `dialout` group as above.
 - Try it without a car: tick *Simulator* in the *Connection* tab, or start with `--sim`.
-- **Code signing (Windows):** free code signing provided by [SignPath.io](https://about.signpath.io/),
-  certificate by [SignPath Foundation](https://signpath.org/) – from the first release after the project is
-  approved; see the [code signing policy](CODE_SIGNING_POLICY.md), which also holds the
+- **Code signing (Windows):** the builds are not signed yet; the [code signing policy](CODE_SIGNING_POLICY.md)
+  describes how they will be once a free certificate is available, and holds the
   [privacy policy](CODE_SIGNING_POLICY.md#privacy-policy) (in short: no data leaves your computer).
 - Not in these builds yet: Bluetooth LE on Windows (use a USB adapter, or pair a classic Bluetooth
   adapter and use its COM port).
@@ -234,6 +231,8 @@ never asked get no answer.
 Useful to show a car's data at the desk, to compare before and after a repair, or to attach to a bug report:
 a recording shows exactly what your car sends. It holds the VIN if your car reports one – look before you share
 it. A played back recording gets its own *Replay* profile, so it never mixes with the car's history.
+
+<img src="docs/screenshots/car-recordings.png" alt="Recordings card" width="720">
 
 ### Desktop window for a remote adapter
 
@@ -430,6 +429,8 @@ the engine at `18DAF110` is typical for the Fiat group. These are hints, so chec
 papers. Save the make, model and year in the profile: the make also suggests matching manufacturer
 parameter sets for a car without a VIN.
 
+<img src="docs/screenshots/car-model.png" alt="Car model card: a Fiat Grande Punto without a VIN" width="720">
+
 ### Vehicle profiles and history
 
 Each vehicle has a profile (name, VIN, fuel, notes), its own dashboard layout and a history of health
@@ -567,7 +568,8 @@ tests/                pytest, all against the simulator
 - Docker image + compose for the Orange Pi (adapter passed with `devices:`)
 - MQTT publishing for Home Assistant
 - Manufacturer PID sets for real cars (verified on the car), import of Torque lists
-- Windows build and a single-file Linux build (AppImage)
+- Verified PID set for the Fiat group (needs manufacturer requests on 29 bit CAN)
+- A health check that tells implausible readings from real faults
 
 ## Support
 
