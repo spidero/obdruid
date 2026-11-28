@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 – 2026-11-28
+
+Recording a car, model recognition, longer charts, Linux packages.
 
 ### Added
 - **Recording a car and playing it back:** `--record` (or *Record the communication* in the web UI) saves
