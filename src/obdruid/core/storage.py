@@ -8,7 +8,7 @@ Everything is plain JSON under one data directory:
     recordings/<date>.json             adapter traffic recorded from a car (core/recording.py)
 
 The directory is $OBDRUID_DATA, or $XDG_DATA_HOME/obdruid, or ~/.local/share/obdruid
-(on Windows: %APPDATA%\\OBDruid).
+(on Windows: %APPDATA%\\OBDruid, on macOS: ~/Library/Application Support/OBDruid).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
 import uuid
 from datetime import datetime
@@ -33,6 +34,8 @@ def default_data_dir() -> Path:
             return Path(os.environ[var])
     if os.name == "nt":  # Windows: %APPDATA%\\OBDruid
         return Path(os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")) / "OBDruid"
+    if sys.platform == "darwin":  # macOS: ~/Library/Application Support/OBDruid
+        return Path(os.path.expanduser("~")) / "Library" / "Application Support" / "OBDruid"
     base = Path(os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"))
     new, old = base / "obdruid", base / "obd-tool"
     if not new.exists() and old.is_dir():

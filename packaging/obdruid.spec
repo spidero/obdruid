@@ -2,6 +2,8 @@
 #   Windows: OBDruid.exe      - the desktop app: double click, no console window
 #            obdruid-cli.exe  - the command line tool (same commands as `obdruid`)
 #   Linux:   obdruid          - one program: no arguments = desktop app, with arguments = command line
+#   macOS:   OBDruid.app      - the desktop app in its own window (pywebview + the system's WebKit);
+#            OBDruid.app/Contents/MacOS/obdruid with arguments is the command line tool
 # Build from the repository root: pip install ".[gui]" pyinstaller   (Linux: ".[web]" is enough)
 #                                 pyinstaller --noconfirm packaging/obdruid.spec
 import sys
@@ -11,6 +13,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 
 datas = collect_data_files("obdruid")             # web UI, trouble code texts, PID sets
 datas += collect_data_files("pint")               # unit definitions used by python-OBD
@@ -24,11 +27,11 @@ hidden += collect_submodules("uvicorn")           # loops and protocols are impo
 hidden += ["websockets", "websockets.legacy", "websockets.legacy.server"]
 
 excludes = ["tkinter", "pytest", "IPython", "matplotlib", "numpy"]
-if not WINDOWS:
+if not WINDOWS and not MAC:
     # Linux: a bundled pywebview could not load the system's GTK/WebKit anyway - the app opens the browser
     excludes += ["webview", "gi", "PyQt5", "PyQt6", "PySide6"]
 
-icon = str(ROOT / "packaging" / "obdruid.ico") if WINDOWS else None
+icon = str(ROOT / "packaging" / "obdruid.ico") if WINDOWS else str(ROOT / "packaging" / "obdruid.png") if MAC else None
 
 
 def analysis(script):
@@ -38,7 +41,7 @@ def analysis(script):
 
 desktop = analysis("entry_desktop.py")
 desktop_exe = EXE(PYZ(desktop.pure), desktop.scripts, [], exclude_binaries=True,
-                  name="OBDruid" if WINDOWS else "obdruid", console=not WINDOWS, icon=icon, upx=False)
+                  name="OBDruid" if WINDOWS else "obdruid", console=not (WINDOWS or MAC), icon=icon, upx=False)
 parts = [desktop_exe, desktop.binaries, desktop.datas]
 if WINDOWS:
     # a windowed program cannot print to the terminal, so the command line gets its own exe
@@ -46,4 +49,12 @@ if WINDOWS:
     parts += [EXE(PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="obdruid-cli", console=True,
                   icon=icon, upx=False), cli.binaries, cli.datas]
 
-COLLECT(*parts, name="OBDruid", upx=False)
+folder = COLLECT(*parts, name="OBDruid", upx=False)
+if MAC:
+    from obdruid import __version__
+
+    BUNDLE(folder, name="OBDruid.app", icon=icon, bundle_identifier="io.github.spidero.obdruid",
+           info_plist={"CFBundleName": "OBDruid", "CFBundleDisplayName": "OBDruid",
+                       "CFBundleShortVersionString": __version__, "CFBundleVersion": __version__,
+                       "NSHighResolutionCapable": True, "LSApplicationCategoryType": "public.app-category.utilities",
+                       "NSHumanReadableCopyright": "Copyright (C) 2026 Piotr Skwarna, GPL-2.0-or-later"})
