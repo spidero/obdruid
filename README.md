@@ -130,7 +130,7 @@ need no Python – to unpack or start right away, and (from version 0.8.0) packa
 |---|---|---|
 | Windows 10/11 (64-bit) | `OBDruid-<version>-windows-x64.zip` | unpack, double-click `OBDruid.exe` |
 | macOS 11+ on Apple Silicon (M1 and newer) | `OBDruid-<version>-macos-arm64.dmg` | open, drag *OBDruid* to *Applications* |
-| macOS 11+ on an Intel Mac | `OBDruid-<version>-macos-x86_64.dmg` | same as above |
+| macOS 10.13+ on an Intel Mac | `OBDruid-<version>-macos-x86_64.dmg` | same as above |
 | Linux (64-bit PC) | `OBDruid-<version>-x86_64.AppImage` | `chmod +x OBDruid-*.AppImage`, then run it |
 | Linux on ARM (Raspberry Pi, Orange Pi, 64-bit) | `OBDruid-<version>-aarch64.AppImage` | same as above |
 | Debian, Ubuntu, Mint, Raspberry Pi OS (64-bit) | `obdruid_<version>-1_amd64.deb`, `obdruid_<version>-1_arm64.deb` | `sudo apt install ./obdruid_*.deb` |
