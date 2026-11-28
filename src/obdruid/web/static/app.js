@@ -3,7 +3,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const HISTORY = 120; // points kept per sparkline
+const HISTORY_MS = 30 * 60 * 1000; // readings kept per tile chart: the longest span the charts can show
 
 const store = {
   get(key, fallback) {
@@ -122,7 +122,8 @@ const ui = {
   keys: store.get("keys", null),
   interval: store.get("interval", 0.5),
   paused: false,
-  series: {},          // key -> {values: [], min, max}
+  series: {},          // key -> {values: [[time ms, value]...], min, max}
+  chartRange: store.get("chart-range", 300),   // seconds shown in the tile charts
   ws: null,
   recording: null,     // {keys, rows}
   lastFrame: 0,
@@ -483,8 +484,9 @@ function updateTiles(readings) {
     if (typeof r.value === "number") {
       valueBox.classList.remove("text");
       num.textContent = fmt(r.value, p.decimals);
-      s.values.push(r.value);
-      if (s.values.length > HISTORY) s.values.shift();
+      const now = Date.now();
+      s.values.push([now, r.value]);
+      if (s.values[0][0] < now - HISTORY_MS) s.values.splice(0, s.values.findIndex(([t]) => t >= now - HISTORY_MS));
       s.min = s.min === null ? r.value : Math.min(s.min, r.value);
       s.max = s.max === null ? r.value : Math.max(s.max, r.value);
       $(".minmax", tile).textContent = `min ${fmt(s.min, p.decimals)} · max ${fmt(s.max, p.decimals)}`;
@@ -537,7 +539,9 @@ $("#btn-trip-reset").addEventListener("click", async () => {
   } catch (e) { toast(e.message, true); }
 });
 
-function drawSpark(canvas, values) {
+// Tile chart over the chosen time span, newest reading at the right edge. Readings are averaged per pixel
+// column (30 minutes are thousands of them), and a pause in the data breaks the line.
+function drawSpark(canvas, series) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -545,29 +549,57 @@ function drawSpark(canvas, values) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  if (values.length < 2) return;
+  const span = ui.chartRange * 1000, end = Date.now(), start = end - span;
+  const columns = new Map();   // pixel column -> [sum, count]
+  for (const [t, v] of series) {
+    if (t < start) continue;
+    const col = Math.round(((t - start) / span) * (w - 1));
+    const c = columns.get(col) || [0, 0];
+    c[0] += v; c[1] += 1;
+    columns.set(col, c);
+  }
+  const points = [...columns].sort((a, b) => a[0] - b[0]).map(([col, [sum, n]]) => [col, sum / n]);
+  if (points.length < 2) return;
+  const values = points.map(p => p[1]);
   let lo = Math.min(...values), hi = Math.max(...values);
   // minimum vertical span (5% of the value) so 1-unit jitter does not look like a big swing
   const minSpan = Math.max(Math.abs((lo + hi) / 2) * 0.05, 1e-6);
   if (hi - lo < minSpan) { const mid = (lo + hi) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
   const pad = 3;
-  const x = i => (i / (values.length - 1)) * w;  // stretch the history over the full width
   const y = v => h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2);
+  // more than ~5 readings missing (or 5 s) = a gap: paused, disconnected, another tab
+  const gap = Math.max(3, Math.ceil((Math.max(5, ui.interval * 5) * 1000 / span) * w));
+  const runs = [[points[0]]];
+  for (let i = 1; i < points.length; i++) {
+    if (points[i][0] - points[i - 1][0] > gap) runs.push([]);
+    runs[runs.length - 1].push(points[i]);
+  }
   const color = getComputedStyle(document.documentElement).getPropertyValue("--spark").trim();
-  const offset = 0;
-  ctx.beginPath();
-  values.forEach((v, i) => (i ? ctx.lineTo(x(i + offset), y(v)) : ctx.moveTo(x(i + offset), y(v))));
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineWidth = 1.6;
   ctx.lineJoin = "round";
-  ctx.stroke();
-  ctx.lineTo(x(values.length - 1 + offset), h);
-  ctx.lineTo(x(offset), h);
-  ctx.closePath();
-  ctx.globalAlpha = 0.12;
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  for (const run of runs) {
+    if (run.length < 2) {
+      ctx.fillRect(run[0][0] - 1, y(run[0][1]) - 1, 2, 2);
+      continue;
+    }
+    ctx.beginPath();
+    run.forEach(([x, v], i) => (i ? ctx.lineTo(x, y(v)) : ctx.moveTo(x, y(v))));
+    ctx.stroke();
+    ctx.lineTo(run[run.length - 1][0], h);
+    ctx.lineTo(run[0][0], h);
+    ctx.closePath();
+    ctx.globalAlpha = 0.12;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function redrawCharts() {
+  for (const [key, s] of Object.entries(ui.series)) {
+    const c = $(`.tile[data-key="${key}"] canvas`);
+    if (c) drawSpark(c, s.values);
+  }
 }
 
 function openLive() {
@@ -605,6 +637,15 @@ $("#btn-pause").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-pressed", String(ui.paused));
   e.currentTarget.textContent = t(ui.paused ? "Resume" : "Pause");
   sendLiveConfig();
+});
+
+const selRange = $("#sel-range");
+if (![...selRange.options].some(o => o.value === String(ui.chartRange))) ui.chartRange = 300;
+selRange.value = String(ui.chartRange);
+selRange.addEventListener("change", () => {
+  ui.chartRange = parseInt(selRange.value, 10);
+  store.set("chart-range", ui.chartRange);
+  redrawCharts();
 });
 
 const selInterval = $("#sel-interval");
@@ -1635,9 +1676,4 @@ initLanguage().then(() => {
   pollState();
   setInterval(pollState, 3000);
 });
-window.addEventListener("resize", () => {
-  for (const [key, s] of Object.entries(ui.series)) {
-    const c = $(`.tile[data-key="${key}"] canvas`);
-    if (c) drawSpark(c, s.values);
-  }
-});
+window.addEventListener("resize", redrawCharts);

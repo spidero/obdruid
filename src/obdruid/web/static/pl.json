@@ -728,7 +728,15 @@
   "The recording is in use - disconnect first": "Nagranie jest w użyciu – najpierw się rozłącz",
   "recording file": "nagranie",
   "no VIN": "bez VIN",
-  "module {ids}": "moduł {ids}"
+  "module {ids}": "moduł {ids}",
+  "Chart": "Wykres",
+  "Time span the tile charts show": "Okres czasu na wykresach w kafelkach",
+  "1 min": "1 min",
+  "2 min": "2 min",
+  "5 min": "5 min",
+  "10 min": "10 min",
+  "15 min": "15 min",
+  "30 min": "30 min"
  },
  "patterns": [
   [

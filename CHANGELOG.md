@@ -9,6 +9,8 @@
   Works with every adapter type (USB, Bluetooth, Wi-Fi) and with 29 bit CAN cars.
 - **PID set for GM** (Chevrolet, GMC, Buick, Cadillac): oil pressure and life, knock retard, misfires per
   cylinder, injection, boost, gearbox – 80 unverified parameters from 56 OBDb models, with Polish labels.
+- **Tile charts over a chosen time span:** 1, 2, 5, 10, 15 or 30 minutes (*Chart* next to *Interval*); the
+  dashboard keeps the last 30 minutes, newest reading at the right edge, pauses in the data break the line.
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
 ### Fixed
