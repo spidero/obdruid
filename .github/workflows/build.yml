@@ -102,12 +102,14 @@ jobs:
           curl -fs -o pidsets.json http://127.0.0.1:8097/api/pidsets && grep -q simulator pidsets.json
           test -d "dist/OBDruid.app/Contents/Resources"
           codesign --verify --deep dist/OBDruid.app && echo "ad-hoc signature OK"
-          # the window needs pywebview and its Cocoa backend inside the app
-          find dist/OBDruid.app -path "*webview*" -name "cocoa*" | head -1 | grep -q . && echo "pywebview (cocoa) bundled"
+          # the window needs pywebview with its Cocoa backend (inside the program's archive) and pyobjc
+          pyi-archive_viewer --list --recursive "$BIN" > archive.txt
+          grep -q "webview.platforms.cocoa" archive.txt && echo "pywebview (cocoa) bundled"
           find dist/OBDruid.app -path "*objc*" | head -1 | grep -q . && echo "pyobjc bundled"
-          # oldest macOS the app runs on (shown for the README)
-          otool -l "$BIN" | grep -A3 LC_BUILD_VERSION | grep minos
-          otool -l "$(find dist/OBDruid.app -name 'Python' -type f | head -1)" | grep -A3 LC_BUILD_VERSION | grep minos
+          # oldest macOS the app runs on (newer binaries: minos, older ones: LC_VERSION_MIN_MACOSX version)
+          for f in "$BIN" "$(find dist/OBDruid.app -name 'Python' -type f | head -1)"; do
+            otool -l "$f" | grep -E -A3 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" || true
+          done
           hdiutil imageinfo dist/*.dmg > /dev/null && ls -l dist/*.dmg
       - uses: actions/upload-artifact@v7
         with:
