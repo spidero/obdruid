@@ -141,6 +141,11 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); }
 .tile .minmax { font: .72rem var(--mono); color: var(--muted); margin-top: .15rem; }
 .tile canvas { width: 100%; height: 44px; margin-top: auto; display: block; }
 .tile.stale .value { color: var(--muted); }
+.view-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius);
+  padding: .6rem .9rem; margin-bottom: .75rem;
+}
 
 /* ---------- DTC ---------- */
 .mil { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
@@ -457,3 +462,13 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .pidset-error { color: var(--danger); font-size: .9rem; }
 .pidsets-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .btn-small { padding: .15rem .6rem; font-size: .8rem; }
+
+.test-request {
+  border-left: 3px solid var(--accent); background: var(--surface-2, transparent);
+  padding: .5rem .75rem; margin: .5rem 0 .75rem; font-size: .9rem;
+}
+.test-request p { margin: 0 0 .5rem; }
+
+#model-guess { margin-top: 1rem; }
+.model-candidate { margin: .5rem 0; }
+.model-candidate ul { margin: .25rem 0 0; padding-left: 1.2rem; }

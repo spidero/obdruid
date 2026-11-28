@@ -46,6 +46,8 @@ FAULTS = {
     "dpf_regen": "particulate filter regeneration in progress",
 }
 ELM_ID = "ELM327 v2.3"
+CALIBRATION_ID = "SIM-CAL-0001"    # 09 04, made up: matches no maker's numbering
+ECU_NAME = "ECM\0-EngineControl"  # 09 0A: short name, NUL, long name, as cars send it
 
 
 class EngineModel:
@@ -176,7 +178,8 @@ class Elm327Emulator:
 
     def stop(self) -> None:
         self._stop.set()
-        self._thread.join(timeout=2)
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
         for fd in (self._master, self._slave):
             if fd is None:
                 continue
@@ -337,7 +340,8 @@ class Elm327Emulator:
             self.spaces = arg == "S1"
             return ["OK"]
         if arg.startswith("SH"):
-            if len(arg) != 5 or not all(c in "0123456789ABCDEF" for c in arg[2:]):
+            # 11 bit (3 digits) or 29 bit (6 or 8 digits) request addresses, as a real ELM327 takes them
+            if len(arg) not in (5, 8, 10) or not all(c in "0123456789ABCDEF" for c in arg[2:]):
                 return ["?"]
             self.header = arg[2:]
             return ["OK"]
@@ -626,7 +630,11 @@ class Elm327Emulator:
 
     def _mode09(self, pid: int) -> bytes | None:
         if pid == 0x00:
-            return bytes([0x49, 0x00, 0x40, 0x00, 0x00, 0x00])  # only 0902 (VIN)
+            return bytes([0x49, 0x00, 0x50, 0x40, 0x00, 0x00])  # 0902 VIN, 0904 calibration ID, 090A ECU name
         if pid == 0x02 and self.vin:
             return bytes([0x49, 0x02, 0x01]) + self.vin.encode().ljust(17, b" ")[:17]
+        if pid == 0x04:
+            return bytes([0x49, 0x04, 0x01]) + CALIBRATION_ID.encode().ljust(16, b"\0")
+        if pid == 0x0A:
+            return bytes([0x49, 0x0A, 0x01]) + ECU_NAME.encode().ljust(20, b"\0")
         return None

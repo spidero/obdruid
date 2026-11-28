@@ -54,11 +54,24 @@
               <option value="2">2 s</option>
             </select>
           </label>
+          <label class="field-inline">Chart
+            <select id="sel-range" title="Time span the tile charts show">
+              <option value="60">1 min</option>
+              <option value="120">2 min</option>
+              <option value="300">5 min</option>
+              <option value="600">10 min</option>
+              <option value="900">15 min</option>
+              <option value="1800">30 min</option>
+            </select>
+          </label>
           <span class="muted" id="rate"></span>
         </div>
         <div class="toolbar-group">
           <button class="btn" id="btn-sound" aria-pressed="false" title="Beep when a value reaches its alarm limit">Alarm sound: off</button>
           <button class="btn" id="btn-record">● Record CSV</button>
+          <button class="btn" id="btn-charts-save" title="Save the chart data of the last 30 minutes to a file">Save</button>
+          <button class="btn" id="btn-charts-load" title="Show chart data saved earlier">Load</button>
+          <input type="file" id="charts-file" accept=".json,application/json" hidden>
           <button class="btn" id="btn-params">Parameters…</button>
         </div>
       </div>
@@ -72,6 +85,11 @@
         <span class="muted" id="trip-note"></span>
         <button class="btn" id="btn-trip-reset" title="Save the trip to the history and start a new one">Save &amp; reset trip</button>
       </div>
+      <div class="view-bar" id="view-bar" hidden>
+        <span id="view-text"></span>
+        <button class="btn btn-primary" type="button" id="btn-view-close">Back to live data</button>
+      </div>
+      <div class="grid" id="tiles-view" hidden></div>
       <div class="grid" id="tiles"></div>
       <p class="empty" id="dash-empty" hidden>Connect to the car to see live data.</p>
     </section>
@@ -233,12 +251,30 @@
         <div class="card"><h3>Vehicle</h3><dl id="info-vehicle"><dt>—</dt><dd></dd></dl></div>
       </div>
       <div class="card">
+        <h3>Car model</h3>
+        <p class="muted">Cars without a VIN do not say what they are. The program can guess the make from the calibration IDs, the control unit's name and the protocol – check it against the car's papers. The make you save suggests matching manufacturer parameters.</p>
+        <form id="model-form" class="row">
+          <label class="field">Make <input id="in-make" autocomplete="off"></label>
+          <label class="field">Model <input id="in-model" autocomplete="off"></label>
+          <label class="field">Year <input id="in-year" type="number" min="1980" max="2100" step="1"></label>
+        </form>
+        <div class="actions">
+          <button class="btn btn-primary" type="submit" form="model-form" id="btn-model-save">Save</button>
+          <button class="btn" type="button" id="btn-model-guess">Recognise the model</button>
+        </div>
+        <div id="model-guess"></div>
+      </div>
+      <div class="card">
         <h3>Readiness monitors</h3>
         <div class="readiness" id="readiness"><p class="muted">No data.</p></div>
       </div>
       <div class="card">
         <h3>Manufacturer parameters</h3>
         <p class="muted">Extra values read with the car maker's own identifiers, for example the soot load of a particulate filter. Switch a set on for this car and the program checks once which of its parameters the car answers. Reading only: nothing is written to the car.</p>
+        <div class="test-request">
+          <p data-i18n-html><strong>Please help test them.</strong> Most parameters come from community lists and were not checked on a real car. If you switch a set on, tell us which parameters your car answers and whether the values look right (for example oil temperature close to the coolant temperature on a warm engine). Give the make, model, engine and year, and attach a recording (<em>Connection → Record the communication</em>). Every confirmed parameter is marked as verified for everyone.</p>
+          <a class="btn" href="https://github.com/spidero/obdruid/issues/new" target="_blank" rel="noopener">Report a test result</a>
+        </div>
         <div id="pidsets"><p class="muted">No data.</p></div>
         <div class="pidsets-actions">
           <button class="btn" id="btn-pidsets-probe" title="Ask the car again for every parameter of the sets that are switched on">Check again</button>
@@ -291,6 +327,7 @@
             </label>
           </div>
           <label class="check"><input type="checkbox" id="in-sim"> Simulator (no car needed)</label>
+          <label class="check"><input type="checkbox" id="in-record"> Record the communication (to play it back later without the car)</label>
           <div class="actions">
             <button class="btn btn-primary" type="submit" id="btn-connect">Connect</button>
             <button class="btn" type="button" id="btn-disconnect">Disconnect</button>
@@ -301,6 +338,11 @@
           <span class="muted" id="last-conn-text"></span>
           <button class="btn" type="button" id="btn-last-conn">Use these settings</button>
         </div>
+      </div>
+      <div class="card">
+        <h3>Recordings</h3>
+        <p class="muted hint">A recording keeps everything the car answered. Play it back to see the same data without the car, or send it with a bug report. It also holds the VIN, if the car gives one.</p>
+        <div class="table-wrap"><table class="table" id="recordings-table"><tbody><tr><td class="muted">No recordings yet.</td></tr></tbody></table></div>
       </div>
       <div class="card">
         <h3>Supported adapters</h3>

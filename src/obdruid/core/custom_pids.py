@@ -280,21 +280,35 @@ class PidSet:
     def simulator_only(self) -> bool:
         return bool(self.match.get("simulator"))
 
-    def suggested_for(self, vin: Optional[str], year: Optional[int], fuel: Optional[str]) -> bool:
+    def suggested_for(self, vin: Optional[str], year: Optional[int], fuel: Optional[str],
+                      make: Optional[str] = None) -> bool:
         """True when the file says it was written for a car like this one. Only a hint - sets are
-        switched on per car by the user, and probing decides which parameters really answer."""
+        switched on per car by the user, and probing decides which parameters really answer.
+        A car without a VIN can be matched by the make stored in its profile instead."""
         if self.simulator_only:
             return False
         wmi, fuels, years = self.match.get("wmi"), self.match.get("fuel"), self.match.get("years")
         if not wmi and not fuels:
             return False
         if wmi and not (vin and any(vin.upper().startswith(prefix) for prefix in wmi)):
-            return False
+            if vin or not make or not self._made_by(make):
+                return False
         if fuels and fuel not in fuels:
             return False
         if years and year is not None and not years[0] <= year <= years[1]:
             return False
         return True
+
+    def _made_by(self, make: str) -> bool:
+        """Does one of the set's VIN prefixes belong to this make (by the VIN decoder's maker table)?"""
+        from .vin import WMI
+
+        wanted = make.strip().lower()
+        for prefix in self.match.get("wmi") or []:
+            names = {name.lower() for code, name in WMI.items() if code.startswith(prefix) or prefix.startswith(code)}
+            if any(wanted == part.strip() for name in names for part in name.split("/")):
+                return True
+        return False
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "source": self.source, "license": self.license,
@@ -451,10 +465,12 @@ def load_sets(user_dir: Optional[Path] = None) -> tuple[list[PidSet], list[dict]
 
 # --------------------------------------------------------------------------- per car
 def enabled_sets(sets: list[PidSet], vehicle: dict, simulated: bool) -> list[PidSet]:
-    """Sets switched on for this car: the user's choice in the profile; the simulator gets its demo set."""
+    """Sets switched on for this car: the user's choice in the profile; the simulator gets its demo set
+    (a played back recording does not: it only knows what the recorded car was asked)."""
     chosen = set(vehicle.get("pidsets") or [])
+    demo = simulated and not vehicle.get("replay")
     return [s for s in sets
-            if (s.simulator_only and simulated) or (not s.simulator_only and s.id in chosen)]
+            if (s.simulator_only and demo) or (not s.simulator_only and s.id in chosen)]
 
 
 def apply(session, storage, vehicle: dict, reprobe: bool = False) -> dict:

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.8.0 – 2026-11-28
+
+Recording a car, model recognition, longer charts, Linux packages.
+
+### Added
+- **Recording a car and playing it back:** `--record` (or *Record the communication* in the web UI) saves
+  everything the car answers; `--replay FILE` (or *Play back* in the *Recordings* card) shows the same data later
+  without the car. `obdruid recordings` lists them; the web UI also downloads and deletes them.
+  Works with every adapter type (USB, Bluetooth, Wi-Fi) and with 29 bit CAN cars.
+- **PID set for GM** (Chevrolet, GMC, Buick, Cadillac): oil pressure and life, knock retard, misfires per
+  cylinder, injection, boost, gearbox – 80 unverified parameters from 56 OBDb models, with Polish labels.
+- **Tile charts over a chosen time span:** 1, 2, 5, 10, 15 or 30 minutes (*Chart* next to *Interval*); the
+  dashboard keeps the last 30 minutes, newest reading at the right edge, pauses in the data break the line.
+- **Save and load chart data:** *Save* on the dashboard writes the last 30 minutes of the tile charts to a
+  file, *Load* shows it again (the live tiles keep running underneath).
+- **Linux packages `.deb` and `.rpm`** (x86_64 and ARM 64-bit) next to the AppImages: install with
+  `sudo apt install ./obdruid_*.deb` or `sudo dnf install ./obdruid-*.rpm`; `obdruid` command and a menu entry.
+- **Recognise the car model** (*Vehicle info → Car model*, `obdruid identify`): calibration IDs, ECU name,
+  protocol and engine address point to the make, with the reasons; make, model and year are saved in the
+  vehicle profile and suggest PID sets for cars without a VIN.
+- A request to test the manufacturer parameters, with a link for reporting results.
+- The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
+
+### Fixed
+- A profile made before fingerprints (0.7.1) no longer takes over a car without a VIN that talks another
+  protocol: the protocol of its last connection and of its health reports now counts. Two cars without a VIN
+  merged into one profile this way.
+- The car switcher shows how a car without a VIN is told apart (protocol, answering module).
+
+### Changed
+- CI: artifact actions moved to the Node.js 24 versions (no more deprecation warnings).
+
+### Tests
+- A recording of a real car on 29 bit CAN (Fiat Grande Punto, petrol) is played back in the test suite.
+
 ## 0.7.1 – 2026-11-17
 
 Cars without a VIN, particulate filter in the health check.

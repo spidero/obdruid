@@ -84,8 +84,6 @@ Wireless adapters are used through a port address instead of a serial device:
 | Bluetooth LE | `ble://AA:BB:CC:DD:EE:FF` | Linux. Works with dual-mode adapters too; add `?type=random` for random addresses. |
 | Wi-Fi | `socket://192.168.0.10:35000` | Join the adapter's Wi-Fi network first. |
 
-![Petrol car over Bluetooth, picked with the car switcher](docs/screenshots/car-bluetooth-dashboard.png)
-
 Find the address with a scan – in the web UI (*Connection → Find Bluetooth adapters*, then click the
 adapter) or in a terminal:
 
@@ -126,13 +124,15 @@ Any ELM327 compatible adapter (USB, Bluetooth via `rfcomm`) should work through
 ### Without Python: ready-to-run downloads
 
 From version 0.6.0 every [release](https://github.com/spidero/obdruid/releases/latest) has builds that
-need no Python and no installation:
+need no Python – to unpack or start right away, and (from version 0.8.0) packages to install on Linux:
 
 | System | File | How to start |
 |---|---|---|
 | Windows 10/11 (64-bit) | `OBDruid-<version>-windows-x64.zip` | unpack, double-click `OBDruid.exe` |
 | Linux (64-bit PC) | `OBDruid-<version>-x86_64.AppImage` | `chmod +x OBDruid-*.AppImage`, then run it |
 | Linux on ARM (Raspberry Pi, Orange Pi, 64-bit) | `OBDruid-<version>-aarch64.AppImage` | same as above |
+| Debian, Ubuntu, Mint, Raspberry Pi OS (64-bit) | `obdruid_<version>-1_amd64.deb`, `obdruid_<version>-1_arm64.deb` | `sudo apt install ./obdruid_*.deb` |
+| Fedora, openSUSE, RHEL and similar | `obdruid-<version>-1.x86_64.rpm`, `obdruid-<version>-1.aarch64.rpm` | `sudo dnf install ./obdruid-*.rpm` (openSUSE: `sudo zypper install`) |
 
 - **Windows:** the app opens in its own window (Edge WebView2, part of Windows 10/11). The builds are not
   code-signed yet, so SmartScreen may say *Windows protected your PC* – choose *More info → Run anyway*.
@@ -147,10 +147,14 @@ need no Python and no installation:
   `./OBDruid-*.AppImage --sim info`, `./OBDruid-*.AppImage web --host 0.0.0.0`.
   No FUSE on your system? Add `--appimage-extract-and-run` as the first argument.
   Serial adapters need access to the port: `sudo usermod -aG dialout $USER`, then log in again.
+- **Linux .deb / .rpm:** the same program, installed into `/opt/obdruid`, with the `obdruid` command and
+  an *OBDruid* entry in the applications menu. The package manager also installs GTK with WebKit for the
+  window when it can (recommended packages), so the window works like in the AppImage. Updates: install the
+  newer package the same way. Remove: `sudo apt remove obdruid` / `sudo dnf remove obdruid`.
+  Your data stays in `~/.local/share/obdruid`. Serial adapters need the `dialout` group as above.
 - Try it without a car: tick *Simulator* in the *Connection* tab, or start with `--sim`.
-- **Code signing (Windows):** free code signing provided by [SignPath.io](https://about.signpath.io/),
-  certificate by [SignPath Foundation](https://signpath.org/) – from the first release after the project is
-  approved; see the [code signing policy](CODE_SIGNING_POLICY.md), which also holds the
+- **Code signing (Windows):** the builds are not signed yet; the [code signing policy](CODE_SIGNING_POLICY.md)
+  describes how they will be once a free certificate is available, and holds the
   [privacy policy](CODE_SIGNING_POLICY.md#privacy-policy) (in short: no data leaves your computer).
 - Not in these builds yet: Bluetooth LE on Windows (use a USB adapter, or pair a classic Bluetooth
   adapter and use its COM port).
@@ -161,7 +165,7 @@ From a release (no git needed) – download the wheel from the
 [latest release](https://github.com/spidero/obdruid/releases/latest) and install it with pipx:
 
 ```bash
-pipx install --system-site-packages "obdruid-0.7.1-py3-none-any.whl[gui]"   # or [web] without the window
+pipx install --system-site-packages "obdruid-0.8.0-py3-none-any.whl[gui]"   # or [web] without the window
 ```
 
 From source:
@@ -194,6 +198,7 @@ obdruid live RPM SPEED COOLANT_TEMP -i 0.25 --csv drive.csv
 obdruid pids                        # parameters supported by the car
 obdruid live RPM FUEL_FLOW FUEL_ECONOMY TRIP_DISTANCE   # calculated fuel use and trip values
 obdruid did 22F190                  # one manufacturer identifier, raw answer (read only)
+obdruid identify                    # guess the make (cars without a VIN); --save Fiat --model "Grande Punto"
 obdruid dtc                         # stored, pending and permanent codes + freeze frame
 obdruid dtc --json
 obdruid tests                       # on-board monitor test results (mode 06)
@@ -206,11 +211,28 @@ obdruid web --host 0.0.0.0          # ...reachable from the local network
 obdruid gui                         # desktop window
 obdruid gui --remote raspberrypi.local   # desktop window showing another machine's web UI
 obdruid --sim live                  # anything above, against the simulator
+obdruid --record health             # ...and record what the car answers
+obdruid recordings                  # recordings made so far
+obdruid --replay 2026-11-28_100418 live   # play a recording back, no car needed
 ```
 
 Options can also be set with environment variables: `OBD_PORT`, `OBD_BAUD`,
 `OBD_PROTOCOL`, `OBD_SIM=1`, `OBD_WEB_HOST`, `OBD_WEB_PORT`, `OBD_REMOTE`.
 Use the stable `/dev/serial/by-id/...` path instead of `/dev/ttyUSB0` when possible.
+
+### Recording a car and playing it back
+
+`--record` (or *Record the communication* in the *Connection* tab) notes everything the adapter is asked and
+everything the car answers into a file in the data directory (`recordings/`). Later, `--replay` (or *Play back*
+in the *Recordings* card) answers from that file instead of a car: the dashboard, codes, monitor tests and the
+health check show what the car showed, with live values changing the way they did. Requests the car was
+never asked get no answer.
+
+Useful to show a car's data at the desk, to compare before and after a repair, or to attach to a bug report:
+a recording shows exactly what your car sends. It holds the VIN if your car reports one – look before you share
+it. A played back recording gets its own *Replay* profile, so it never mixes with the car's history.
+
+<img src="docs/screenshots/car-recordings.png" alt="Recordings card" width="720">
 
 ### Desktop window for a remote adapter
 
@@ -295,6 +317,10 @@ Every tile can be a number with a history line, a gauge or a large chart, with i
 warning/alarm limits (coloured tile, optional beep). Drag tiles to reorder them. The layout is stored
 on the server per vehicle, so the phone and the laptop show the same dashboard.
 
+The charts show the last 1 to 30 minutes (*Chart* in the toolbar). *Save* writes the chart data of the
+last 30 minutes to a file; *Load* shows such a file above the live tiles – to look at a drive again or to
+compare before and after a repair – and *Back to live data* returns.
+
 Calculated parameters: fuel flow (l/h), instant and average consumption (l/100 km), trip distance,
 fuel used, time and average speed. Fuel flow comes from the ECU's fuel rate (PID 5E) when the car
 reports it, otherwise it is estimated from the mass air flow for petrol and LPG (set the fuel in the
@@ -333,12 +359,13 @@ Sets that come with the program:
 | Toyota – engine and gearbox | service 21 blocks: fuel trims, air-fuel sensors, catalyst temperatures, knock, throttle, oil and gearbox temperatures (also Peugeot 107 / Citroën C1) | **unverified**, 80 parameters from 40 OBDb models (CC BY-SA 4.0) |
 | Hyundai / Kia – engine and gearbox | injection times, misfires per cylinder, knock retard, gearbox oil temperature, current gear | **unverified**, 80 parameters from 56 OBDb models (CC BY-SA 4.0) |
 | Renault / Dacia – engine and gearbox | coolant and oil temperature, boost and manifold pressure, particulate filter pressure, knock per cylinder, oil dilution, gearbox temperature | **unverified**, 80 parameters from 15 OBDb models (CC BY-SA 4.0) |
+| GM (Chevrolet, GMC, Buick, Cadillac) – engine and gearbox | oil pressure, temperature and remaining life, knock retard, misfires per cylinder, injector pulse widths, ethanol content, boost pressure, gearbox oil temperature and current gear | **unverified**, 80 parameters from 56 OBDb models (CC BY-SA 4.0) |
 | Simulator – particulate filter | demo for `--sim` | made-up identifiers |
 
 The make-wide sets are merged over many models and engines, mostly from recent years: a given car
 answers only a part of them, and probing a set takes a little while (it asks for each identifier
 once). There is no set for Peugeot/Citroën/Opel engines yet – OBDb has hardly any data for their
-engine modules. Other makes can be converted with
+engine modules (the GM set is built from American models; European Opels use other engine modules). Other makes can be converted with
 [`tools/obdb_convert.py`](tools/obdb_convert.py) (needs only Python):
 
 ```bash
@@ -391,6 +418,18 @@ identifier (different bytes or bits) – it is asked for only once per read.
 formula will see – handy for checking a definition. A complete example is
 [`simulator.toml`](src/obdruid/core/pidsets/simulator.toml). Found identifiers that work on your
 car? Please share them in an issue or a pull request.
+
+### Which car is it? (make and model)
+
+Many older cars do not report their VIN. *Vehicle info → Car model → Recognise the model* (or
+`obdruid identify`) collects what the car does say – calibration IDs (service 09 04), the control unit's
+name (09 0A), the protocol and the address the engine answers from – and shows the makes this points to,
+with the reasons: e.g. Toyota and Honda number their engine software in their own way, and 29 bit CAN with
+the engine at `18DAF110` is typical for the Fiat group. These are hints, so check them against the car's
+papers. Save the make, model and year in the profile: the make also suggests matching manufacturer
+parameter sets for a car without a VIN.
+
+<img src="docs/screenshots/car-model.png" alt="Car model card: a Fiat Grande Punto without a VIN" width="720">
 
 ### Vehicle profiles and history
 
@@ -529,7 +568,8 @@ tests/                pytest, all against the simulator
 - Docker image + compose for the Orange Pi (adapter passed with `devices:`)
 - MQTT publishing for Home Assistant
 - Manufacturer PID sets for real cars (verified on the car), import of Torque lists
-- Windows build and a single-file Linux build (AppImage)
+- Verified PID set for the Fiat group (needs manufacturer requests on 29 bit CAN)
+- A health check that tells implausible readings from real faults
 
 ## Support
 

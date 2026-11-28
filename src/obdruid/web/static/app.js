@@ -3,7 +3,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const HISTORY = 120; // points kept per sparkline
+const HISTORY_MS = 30 * 60 * 1000; // readings kept per tile chart: the longest span the charts can show
 
 const store = {
   get(key, fallback) {
@@ -122,7 +122,9 @@ const ui = {
   keys: store.get("keys", null),
   interval: store.get("interval", 0.5),
   paused: false,
-  series: {},          // key -> {values: [], min, max}
+  series: {},          // key -> {values: [[time ms, value]...], min, max}
+  view: null,          // chart data loaded from a file, shown instead of the live tiles
+  chartRange: store.get("chart-range", 300),   // seconds shown in the tile charts
   ws: null,
   recording: null,     // {keys, rows}
   lastFrame: 0,
@@ -176,6 +178,7 @@ function showTab(name) {
   if (name === "info") loadPidSets();
   if (name === "conn") loadPorts();
   if (name === "conn") loadAdapters();
+  if (name === "conn") loadRecordings();
   if (name === "health" && !$("#health-result").children.length) loadLastHealth();
   if (name === "history") loadHistory();
   if (name === "tests" && ui.state === "connected" && !$(".mon-group")) readTests(true);
@@ -191,7 +194,11 @@ function applyState(s) {
   ui.state = s.state;
   const pill = $("#conn-pill");
   pill.dataset.state = s.state;
-  $("#conn-text").textContent = t(STATE_TEXT[s.state]) + (s.settings && s.settings.simulate && s.state === "connected" ? " " + t("(simulator)") : "")
+  const live = s.state === "connected" && s.settings;
+  $("#conn-text").textContent = t(STATE_TEXT[s.state])
+    + (live && s.settings.replay ? " " + t("(recording {name})", { name: s.settings.replay })
+      : live && s.settings.simulate ? " " + t("(simulator)") : "")
+    + (live && s.recording ? " · " + t("recording") : "")
     + (s.state === "reconnecting" && s.attempt > 1 ? " " + t("(attempt {n})", { n: s.attempt }) : "");
   pill.title = t(s.error || "");
   const err = $("#conn-error");
@@ -201,6 +208,8 @@ function applyState(s) {
   $("#btn-disconnect").disabled = s.state !== "connected";
   if (s.settings && prev !== s.state) {
     $("#in-sim").checked = !!s.settings.simulate;
+    $("#in-record").checked = !!s.settings.record;
+    if ($("#tab-conn").hasAttribute("data-active")) loadRecordings();
     if (s.settings.port) $("#in-port").value = s.settings.port;
   }
   if (s.vehicle) {
@@ -461,7 +470,7 @@ function updateTiles(readings) {
 
   let alarm = false;
   for (const r of readings) {
-    const tile = $(`.tile[data-key="${r.key}"]`);
+    const tile = $(`#tiles .tile[data-key="${r.key}"]`);
     if (!tile) continue;
     const p = paramOf(r.key);
     const cfg = tileConfig(r.key);
@@ -476,8 +485,9 @@ function updateTiles(readings) {
     if (typeof r.value === "number") {
       valueBox.classList.remove("text");
       num.textContent = fmt(r.value, p.decimals);
-      s.values.push(r.value);
-      if (s.values.length > HISTORY) s.values.shift();
+      const now = Date.now();
+      s.values.push([now, r.value]);
+      if (s.values[0][0] < now - HISTORY_MS) s.values.splice(0, s.values.findIndex(([t]) => t >= now - HISTORY_MS));
       s.min = s.min === null ? r.value : Math.min(s.min, r.value);
       s.max = s.max === null ? r.value : Math.max(s.max, r.value);
       $(".minmax", tile).textContent = `min ${fmt(s.min, p.decimals)} · max ${fmt(s.max, p.decimals)}`;
@@ -530,7 +540,9 @@ $("#btn-trip-reset").addEventListener("click", async () => {
   } catch (e) { toast(e.message, true); }
 });
 
-function drawSpark(canvas, values) {
+// Tile chart over the chosen time span, newest reading at the right edge. Readings are averaged per pixel
+// column (30 minutes are thousands of them), and a pause in the data breaks the line.
+function drawSpark(canvas, series, endTime = null) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -538,30 +550,137 @@ function drawSpark(canvas, values) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  if (values.length < 2) return;
+  const span = ui.chartRange * 1000, end = endTime || Date.now(), start = end - span;
+  const columns = new Map();   // pixel column -> [sum, count]
+  for (const [t, v] of series) {
+    if (t < start) continue;
+    const col = Math.round(((t - start) / span) * (w - 1));
+    const c = columns.get(col) || [0, 0];
+    c[0] += v; c[1] += 1;
+    columns.set(col, c);
+  }
+  const points = [...columns].sort((a, b) => a[0] - b[0]).map(([col, [sum, n]]) => [col, sum / n]);
+  if (points.length < 2) return;
+  const values = points.map(p => p[1]);
   let lo = Math.min(...values), hi = Math.max(...values);
   // minimum vertical span (5% of the value) so 1-unit jitter does not look like a big swing
   const minSpan = Math.max(Math.abs((lo + hi) / 2) * 0.05, 1e-6);
   if (hi - lo < minSpan) { const mid = (lo + hi) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
   const pad = 3;
-  const x = i => (i / (values.length - 1)) * w;  // stretch the history over the full width
   const y = v => h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2);
+  // more than ~5 readings missing (or 5 s) = a gap: paused, disconnected, another tab
+  const gap = Math.max(3, Math.ceil((Math.max(5, ui.interval * 5) * 1000 / span) * w));
+  const runs = [[points[0]]];
+  for (let i = 1; i < points.length; i++) {
+    if (points[i][0] - points[i - 1][0] > gap) runs.push([]);
+    runs[runs.length - 1].push(points[i]);
+  }
   const color = getComputedStyle(document.documentElement).getPropertyValue("--spark").trim();
-  const offset = 0;
-  ctx.beginPath();
-  values.forEach((v, i) => (i ? ctx.lineTo(x(i + offset), y(v)) : ctx.moveTo(x(i + offset), y(v))));
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineWidth = 1.6;
   ctx.lineJoin = "round";
-  ctx.stroke();
-  ctx.lineTo(x(values.length - 1 + offset), h);
-  ctx.lineTo(x(offset), h);
-  ctx.closePath();
-  ctx.globalAlpha = 0.12;
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  for (const run of runs) {
+    if (run.length < 2) {
+      ctx.fillRect(run[0][0] - 1, y(run[0][1]) - 1, 2, 2);
+      continue;
+    }
+    ctx.beginPath();
+    run.forEach(([x, v], i) => (i ? ctx.lineTo(x, y(v)) : ctx.moveTo(x, y(v))));
+    ctx.stroke();
+    ctx.lineTo(run[run.length - 1][0], h);
+    ctx.lineTo(run[0][0], h);
+    ctx.closePath();
+    ctx.globalAlpha = 0.12;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
 }
+
+function redrawCharts() {
+  for (const [key, s] of Object.entries(ui.series)) {
+    const c = $(`#tiles .tile[data-key="${key}"] canvas`);
+    if (c) drawSpark(c, s.values);
+  }
+  if (ui.view) {
+    for (const s of ui.view.series) {
+      const c = $(`#tiles-view .tile[data-key="${CSS.escape(s.key)}"] canvas`);
+      if (c) drawSpark(c, s.values, ui.view.end);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- saved chart data
+// "Save" writes what the tile charts hold (up to 30 minutes) to a JSON file in the browser;
+// "Load" shows such a file above the live tiles, which keep running underneath.
+const CHARTS_KIND = "obdruid-charts";
+
+function saveCharts() {
+  const series = ui.keys.map(key => {
+    const p = paramOf(key), s = ui.series[key];
+    return { key, label: p.label, unit: p.unit, decimals: p.decimals ?? 1,
+             values: s ? s.values : [], min: s ? s.min : null, max: s ? s.max : null };
+  }).filter(s => s.values.length);
+  if (!series.length) { toast("No chart data yet", true); return; }
+  const now = new Date();
+  const data = { format: 1, kind: CHARTS_KIND, saved: now.toISOString(), vehicle: ui.vehicle ? ui.vehicle.name : "",
+                 interval: ui.interval, series };
+  const stamp = now.toISOString().slice(0, 16).replace("T", "_").replace(":", "");
+  const name = (ui.vehicle ? ui.vehicle.name : "car").replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  downloadBlob(new Blob([JSON.stringify(data)], { type: "application/json" }), `obdruid-charts-${name}-${stamp}.json`);
+}
+
+function parseCharts(text) {
+  const data = JSON.parse(text);
+  if (!data || data.kind !== CHARTS_KIND || data.format !== 1 || !Array.isArray(data.series)) throw new Error("Not an OBDruid chart file");
+  const series = data.series.filter(s => s && typeof s.key === "string" && Array.isArray(s.values))
+    .map(s => ({ key: s.key, label: String(s.label || s.key), unit: String(s.unit || ""), decimals: Number(s.decimals ?? 1),
+                 values: s.values.filter(v => Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) }))
+    .filter(s => s.values.length);
+  if (!series.length) throw new Error("Not an OBDruid chart file");
+  const end = Math.max(...series.map(s => s.values[s.values.length - 1][0]));
+  const start = Math.min(...series.map(s => s.values[0][0]));
+  return { series, end, start, vehicle: String(data.vehicle || ""), saved: String(data.saved || "") };
+}
+
+function showCharts(view) {
+  ui.view = view;
+  const grid = $("#tiles-view");
+  grid.replaceChildren(...view.series.map(s => {
+    const vals = s.values.map(v => v[1]);
+    const last = vals[vals.length - 1];
+    return el("div", { class: "tile type-value", "data-key": s.key },
+      el("div", { class: "label", text: s.label, title: t(s.label) }),
+      el("div", { class: "value" }, el("span", { class: "num" }, fmt(last, s.decimals)), el("span", { class: "unit", text: s.unit })),
+      el("div", { class: "minmax" }, `min ${fmt(Math.min(...vals), s.decimals)} · max ${fmt(Math.max(...vals), s.decimals)}`),
+      el("canvas", { height: "44" }));
+  }));
+  const when = new Date(view.end).toLocaleString(i18n.lang === "pl" ? "pl-PL" : "en-US");
+  const minutes = Math.max(1, Math.round((view.end - view.start) / 60000));
+  $("#view-text").textContent = t("Saved charts: {car} · {when} · {minutes} min", { car: view.vehicle || "—", when, minutes });
+  $("#view-bar").hidden = grid.hidden = false;
+  $("#tiles").hidden = true;
+  redrawCharts();
+}
+
+function closeCharts() {
+  ui.view = null;
+  $("#view-bar").hidden = $("#tiles-view").hidden = true;
+  $("#tiles-view").replaceChildren();
+  $("#tiles").hidden = false;
+  redrawCharts();
+}
+
+$("#btn-charts-save").addEventListener("click", saveCharts);
+$("#btn-charts-load").addEventListener("click", () => $("#charts-file").click());
+$("#btn-view-close").addEventListener("click", closeCharts);
+$("#charts-file").addEventListener("change", async ev => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  if (file.size > 50 * 1024 * 1024) { toast("The file is too large", true); return; }
+  try { showCharts(parseCharts(await file.text())); showTab("dash"); }
+  catch (e) { toast(e instanceof SyntaxError ? "Not an OBDruid chart file" : e.message, true); }
+});
 
 function openLive() {
   closeLive();
@@ -598,6 +717,15 @@ $("#btn-pause").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-pressed", String(ui.paused));
   e.currentTarget.textContent = t(ui.paused ? "Resume" : "Pause");
   sendLiveConfig();
+});
+
+const selRange = $("#sel-range");
+if (![...selRange.options].some(o => o.value === String(ui.chartRange))) ui.chartRange = 300;
+selRange.value = String(ui.chartRange);
+selRange.addEventListener("change", () => {
+  ui.chartRange = parseInt(selRange.value, 10);
+  store.set("chart-range", ui.chartRange);
+  redrawCharts();
 });
 
 const selInterval = $("#sel-interval");
@@ -1307,6 +1435,62 @@ async function loadInfo() {
 }
 $("#btn-info").addEventListener("click", () => { loadInfo(); loadPidSets(); });
 
+// ---------------------------------------------------------------- car model (make / model / year in the profile)
+function fillModelForm() {
+  const v = ui.vehicle || {};
+  $("#in-make").value = v.make || "";
+  $("#in-model").value = v.model || "";
+  $("#in-year").value = v.year || "";
+}
+
+$("#model-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!ui.vehicle) return;
+  const year = parseInt($("#in-year").value, 10);
+  try {
+    ui.vehicle = await api(`/api/vehicles/${ui.vehicle.id}`, { method: "PUT", body: {
+      make: $("#in-make").value.trim(), model: $("#in-model").value.trim(), year: Number.isFinite(year) ? year : null } });
+    toast("Saved");
+    loadPidSets();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("#btn-model-guess").addEventListener("click", async () => {
+  const box = $("#model-guess");
+  const btn = $("#btn-model-guess");
+  btn.disabled = true;
+  box.replaceChildren(el("p", { class: "muted", text: "Asking the car…" }));
+  try {
+    const g = await api("/api/vehicle/model");
+    const facts = el("dl");
+    fillDl(facts, [
+      ["VIN", g.vin || "not reported by the car"],
+      ["Protocol", `${g.protocol_name} (#${g.protocol})`],
+      ["Modules", g.ecus.join(" ") || "?"],
+      ["Calibration IDs", g.calibration_ids.join(", ") || "none"],
+      ["ECU name", g.ecu_names.join(", ") || "none"],
+    ]);
+    const list = el("div", { class: "model-candidates" });
+    for (const c of g.candidates) {
+      const use = el("button", { class: "btn btn-small", type: "button", text: "Use" });
+      use.addEventListener("click", () => {
+        $("#in-make").value = c.make;
+        if (g.year && !$("#in-year").value) $("#in-year").value = g.year;
+        $("#in-model").focus();
+      });
+      list.append(el("div", { class: "model-candidate" },
+        el("strong", {}, c.makes.join(" / ")), " ", el("span", { class: "chip " + (c.confidence === "high" ? "ok" : c.confidence === "medium" ? "info" : ""), text: CONFIDENCE[c.confidence] }),
+        " ", use,
+        el("ul", {}, ...c.reasons.map(r => el("li", { class: "muted" }, reasonText(r))))));
+    }
+    box.replaceChildren(facts, list, ...g.notes.map(n => el("p", { class: "muted" }, reasonText(n))),
+      el("p", { class: "muted", text: "Only hints: check the car's papers, then save the make and model." }));
+  } catch (err) { box.replaceChildren(); toast(err.message, true); }
+  finally { btn.disabled = false; }
+});
+const CONFIDENCE = { high: "sure", medium: "likely", low: "possible" };
+function reasonText(r) { return t(r.why) + (r.value ? ": " + r.value : ""); }
+
 // ---------------------------------------------------------------- manufacturer parameters (PID sets)
 // What the car said when a parameter was asked for the first time.
 function probeChip(result) {
@@ -1429,8 +1613,43 @@ $("#conn-form").addEventListener("submit", async e => {
     baudrate: $("#in-baud").value ? parseInt($("#in-baud").value, 10) : null,
     protocol: $("#in-protocol").value || null,
     simulate: $("#in-sim").checked,
+    record: $("#in-record").checked,
   });
 });
+
+// ---------------------------------------------------------------- recordings
+function kB(bytes) { return fmt(bytes / 1024, 0) + " kB"; }
+
+async function loadRecordings() {
+  let list;
+  try { ({ recordings: list } = await api("/api/recordings")); } catch { return; }
+  const body = el("tbody");
+  if (!list.length) body.append(el("tr", {}, el("td", { class: "muted", text: "No recordings yet." })));
+  else body.append(el("tr", {}, ...["Recorded", "Protocol", "Length", "Size", ""].map(h => el("th", { text: h }))));
+  for (const r of list) {
+    const name = encodeURIComponent(r.name);
+    const play = el("button", { class: "btn", type: "button", text: "Play back" });
+    play.disabled = !!r.error || r.in_use;
+    play.addEventListener("click", () => connectWith({ port: null, baudrate: null, protocol: null, simulate: false, replay: r.name }));
+    const del = el("button", { class: "btn btn-danger", type: "button", text: "Delete" });
+    del.disabled = r.in_use;
+    del.addEventListener("click", async () => {
+      if (!confirm(t("Delete the recording {name}?", { name: r.name }))) return;
+      try { await api(`/api/recordings/${name}`, { method: "DELETE" }); loadRecordings(); }
+      catch (e) { toast(e.message, true); }
+    });
+    const when = el("td", {}, (r.created || r.name).replace("T", " "));
+    if (r.in_use) when.append(" ", el("span", { class: "muted", text: "(in use)" }));
+    body.append(el("tr", {},
+      when,
+      r.error ? el("td", { class: "error", colspan: "2" }, r.error) : el("td", {}, r.protocol || "—"),
+      r.error ? null : el("td", {}, fmt(r.duration, 0) + " s"),
+      el("td", {}, kB(r.size)),
+      el("td", { class: "actions" }, play,
+        el("a", { class: "btn", href: `/api/recordings/${name}`, download: r.name, text: "Download" }), del)));
+  }
+  $("#recordings-table").replaceChildren(body);
+}
 
 $("#btn-disconnect").addEventListener("click", async () => {
   closeLive();
@@ -1523,6 +1742,16 @@ $("#btn-bt-scan").addEventListener("click", async () => {
 // ---------------------------------------------------------------- car switcher (header)
 // Each profile remembers the adapter that last worked, so picking a car also connects to it.
 let carList = [];
+// How a car without a VIN is told apart, e.g. " · no VIN: CAN 29/500, module 10" - shows when two cars merged
+function carIdentity(v) {
+  if (v.vin || v.simulator) return "";
+  const name = (v.connection && v.connection.protocol_name) || "";
+  const proto = (name.match(/\(([^)]+)\)/) || [, name])[1];
+  const ecus = (v.fingerprint && v.fingerprint.ecus) || [];
+  const parts = [proto, ecus.length ? t("module {ids}", { ids: ecus.join(" ") }) : ""].filter(Boolean);
+  return parts.length ? ` · ${t("no VIN")}: ${parts.join(", ")}` : ` · ${t("no VIN")}`;
+}
+
 async function loadCarSwitch() {
   try {
     const data = await api("/api/vehicles");
@@ -1530,9 +1759,9 @@ async function loadCarSwitch() {
     const sel = $("#car-switch");
     sel.replaceChildren(...carList.map(v => {
       const port = (v.connection && v.connection.port) || "";
-      const via = v.simulator ? " · " + t("simulator") : port.startsWith("ble://") ? " · BLE"
+      const via = v.replay ? " · " + t("recording file") : v.simulator ? " · " + t("simulator") : port.startsWith("ble://") ? " · BLE"
         : port.startsWith("rfcomm://") ? " · Bluetooth" : port.startsWith("socket://") ? " · Wi-Fi" : port ? " · USB" : "";
-      return el("option", { value: v.id }, v.name + via);
+      return el("option", { value: v.id }, v.name + via + carIdentity(v));
     }));
     sel.value = data.active;
   } catch { /* the switcher is optional */ }
@@ -1547,7 +1776,11 @@ $("#car-switch").addEventListener("change", async e => {
   try {
     await api(`/api/vehicles/${car.id}/activate`, { method: "POST" });
     const c = car.connection || {};
-    if (car.simulator) {
+    if (car.replay) {
+      pollState();
+      toast("Pick a recording to play back in the Connection tab.");
+      showTab("conn");
+    } else if (car.simulator) {
       toast(t("Connecting to {name}…", { name: car.name }));
       await connectWith({ port: null, baudrate: null, protocol: null, simulate: true });
     } else if (c.port) {
@@ -1579,9 +1812,4 @@ initLanguage().then(() => {
   pollState();
   setInterval(pollState, 3000);
 });
-window.addEventListener("resize", () => {
-  for (const [key, s] of Object.entries(ui.series)) {
-    const c = $(`.tile[data-key="${key}"] canvas`);
-    if (c) drawSpark(c, s.values);
-  }
-});
+window.addEventListener("resize", redrawCharts);

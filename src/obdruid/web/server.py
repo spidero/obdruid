@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -24,7 +24,7 @@ from ..core import DEFAULT_DASHBOARD, ConnectionSettings, ObdError, ObdSession, 
 from ..core.health import HealthReport, run_check
 from ..core.pids import DEFAULT_TILES
 from ..core.report_html import render_html
-from ..core import custom_pids, supporter, usage
+from ..core import custom_pids, recording, supporter, usage
 from ..core.storage import FUELS, Storage, StorageError
 from ..core.vin import decode as vin_decode
 from ..core.trip import LiveReader, TripComputer
@@ -90,7 +90,7 @@ class AppState:
             info = self.session.adapter_info()
             vin, fingerprint = self.session.identify()
             vehicle = self.storage.select_for_vin(vin, simulated=self.session.simulated, port=info.port,
-                                                  fingerprint=fingerprint)
+                                                  fingerprint=fingerprint, replay=bool(self.session.replay_name))
             if not self.session.simulated:
                 self.storage.update(vehicle["id"], connection={
                     "port": info.port, "baudrate": self.settings.baudrate, "protocol": info.protocol_id,
@@ -159,7 +159,9 @@ class AppState:
         return {
             "state": self.state,
             "error": self.error,
-            "settings": {"port": s.port, "baudrate": s.baudrate, "protocol": s.protocol, "simulate": s.simulate},
+            "settings": {"port": s.port, "baudrate": s.baudrate, "protocol": s.protocol, "simulate": s.simulate,
+                         "record": bool(s.record), "replay": Path(s.replay).name if s.replay else None},
+            "recording": self.session.recording_path.name if self.session.recording_path else None,
             "attempt": self.attempt,
             "version": __version__,
             "vehicle": self.vehicle,
@@ -171,6 +173,8 @@ class ConnectRequest(BaseModel):
     baudrate: Optional[int] = None
     protocol: Optional[str] = None
     simulate: bool = False
+    record: bool = False             # note the adapter traffic into a recording
+    replay: Optional[str] = None     # name of a recording to play back instead of a car
 
 
 class ClearRequest(BaseModel):
@@ -198,6 +202,9 @@ class VehicleRequest(BaseModel):
     vin: Optional[str] = None
     fuel: Optional[str] = None
     notes: Optional[str] = None
+    make: Optional[str] = None       # chosen by the user, e.g. after "Recognise the model"
+    model: Optional[str] = None
+    year: Optional[int] = None
 
 
 class TripResetRequest(BaseModel):
@@ -265,6 +272,42 @@ def create_app(settings: Optional[ConnectionSettings] = None, connect: bool = Tr
     def get_ports():
         return {"ports": find_ports()}
 
+    def recording_in_use(name: str) -> bool:
+        s = state.settings
+        busy = {Path(s.replay).name if s.replay else None,
+                state.session.recording_path.name if state.session.recording_path else None}
+        return state.state == "connected" and name in busy
+
+    @app.get("/api/recordings")
+    def get_recordings():
+        if state.state == "connected":
+            state.session.save_recording()      # show the recording in progress as it is now
+        found = recording.list_recordings(state.storage.recordings_dir)
+        for r in found:
+            r["in_use"] = recording_in_use(r["name"])
+        return {"recordings": found}
+
+    @app.get("/api/recordings/{name}")
+    def download_recording(name: str):
+        if state.state == "connected" and recording_in_use(name):
+            state.session.save_recording()
+        try:
+            path = recording.find(state.storage.recordings_dir, name)
+        except recording.RecordingError as e:
+            raise HTTPException(404, detail=str(e))
+        return FileResponse(path, media_type="application/json", filename=f"obdruid-{path.name}")
+
+    @app.delete("/api/recordings/{name}")
+    def delete_recording(name: str):
+        try:
+            path = recording.find(state.storage.recordings_dir, name)
+        except recording.RecordingError as e:
+            raise HTTPException(404, detail=str(e))
+        if recording_in_use(path.name):
+            raise HTTPException(409, detail="The recording is in use - disconnect first")
+        path.unlink()
+        return get_recordings()
+
     @app.get("/api/i18n/dtc")
     def get_dtc_translations(lang: str = "en"):
         """Trouble code descriptions in another language: {english: translated} for the browser's dictionary."""
@@ -279,8 +322,15 @@ def create_app(settings: Optional[ConnectionSettings] = None, connect: bool = Tr
 
     @app.post("/api/connect")
     def post_connect(req: ConnectRequest):
+        replay = None
+        if req.replay:
+            try:
+                replay = str(recording.find(state.storage.recordings_dir, req.replay))
+            except recording.RecordingError as e:
+                raise HTTPException(404, detail=str(e))
         new = replace(state.settings, port=req.port or None, baudrate=req.baudrate,
-                      protocol=req.protocol or None, simulate=req.simulate)
+                      protocol=req.protocol or None, simulate=req.simulate and not replay, replay=replay,
+                      record=str(state.storage.recordings_dir) if req.record and not replay else None)
         try:
             state.connect(new)
         except Exception as e:
@@ -329,11 +379,17 @@ def create_app(settings: Optional[ConnectionSettings] = None, connect: bool = Tr
             data = s.to_dict()
             data["enabled"] = s.id in enabled
             data["locked"] = s.simulator_only
-            data["suggested"] = s.suggested_for(vehicle.get("vin"), info.year if info else None, vehicle.get("fuel"))
+            data["suggested"] = s.suggested_for(vehicle.get("vin"), info.year if info else vehicle.get("year"),
+                                                vehicle.get("fuel"), vehicle.get("make"))
             for p in data["params"]:
                 p["probe"] = probe.get(p["key"], "") if s.id in enabled else ""
             out.append(data)
         return {"sets": out, "errors": errors, "connected": connected, "vehicle": vehicle["name"]}
+
+    @app.get("/api/vehicle/model")
+    def get_vehicle_model():
+        """Hints about the connected car's make (VIN, calibration IDs, ECU name, protocol)."""
+        return guarded(lambda s: s.identify_model().to_dict())
 
     @app.get("/api/pidsets")
     def get_pid_sets():
