@@ -176,6 +176,7 @@ function showTab(name) {
   if (name === "info") loadPidSets();
   if (name === "conn") loadPorts();
   if (name === "conn") loadAdapters();
+  if (name === "conn") loadRecordings();
   if (name === "health" && !$("#health-result").children.length) loadLastHealth();
   if (name === "history") loadHistory();
   if (name === "tests" && ui.state === "connected" && !$(".mon-group")) readTests(true);
@@ -191,7 +192,11 @@ function applyState(s) {
   ui.state = s.state;
   const pill = $("#conn-pill");
   pill.dataset.state = s.state;
-  $("#conn-text").textContent = t(STATE_TEXT[s.state]) + (s.settings && s.settings.simulate && s.state === "connected" ? " " + t("(simulator)") : "")
+  const live = s.state === "connected" && s.settings;
+  $("#conn-text").textContent = t(STATE_TEXT[s.state])
+    + (live && s.settings.replay ? " " + t("(recording {name})", { name: s.settings.replay })
+      : live && s.settings.simulate ? " " + t("(simulator)") : "")
+    + (live && s.recording ? " · " + t("recording") : "")
     + (s.state === "reconnecting" && s.attempt > 1 ? " " + t("(attempt {n})", { n: s.attempt }) : "");
   pill.title = t(s.error || "");
   const err = $("#conn-error");
@@ -201,6 +206,8 @@ function applyState(s) {
   $("#btn-disconnect").disabled = s.state !== "connected";
   if (s.settings && prev !== s.state) {
     $("#in-sim").checked = !!s.settings.simulate;
+    $("#in-record").checked = !!s.settings.record;
+    if ($("#tab-conn").hasAttribute("data-active")) loadRecordings();
     if (s.settings.port) $("#in-port").value = s.settings.port;
   }
   if (s.vehicle) {
@@ -1429,8 +1436,43 @@ $("#conn-form").addEventListener("submit", async e => {
     baudrate: $("#in-baud").value ? parseInt($("#in-baud").value, 10) : null,
     protocol: $("#in-protocol").value || null,
     simulate: $("#in-sim").checked,
+    record: $("#in-record").checked,
   });
 });
+
+// ---------------------------------------------------------------- recordings
+function kB(bytes) { return fmt(bytes / 1024, 0) + " kB"; }
+
+async function loadRecordings() {
+  let list;
+  try { ({ recordings: list } = await api("/api/recordings")); } catch { return; }
+  const body = el("tbody");
+  if (!list.length) body.append(el("tr", {}, el("td", { class: "muted", text: "No recordings yet." })));
+  else body.append(el("tr", {}, ...["Recorded", "Protocol", "Length", "Size", ""].map(h => el("th", { text: h }))));
+  for (const r of list) {
+    const name = encodeURIComponent(r.name);
+    const play = el("button", { class: "btn", type: "button", text: "Play back" });
+    play.disabled = !!r.error || r.in_use;
+    play.addEventListener("click", () => connectWith({ port: null, baudrate: null, protocol: null, simulate: false, replay: r.name }));
+    const del = el("button", { class: "btn btn-danger", type: "button", text: "Delete" });
+    del.disabled = r.in_use;
+    del.addEventListener("click", async () => {
+      if (!confirm(t("Delete the recording {name}?", { name: r.name }))) return;
+      try { await api(`/api/recordings/${name}`, { method: "DELETE" }); loadRecordings(); }
+      catch (e) { toast(e.message, true); }
+    });
+    const when = el("td", {}, (r.created || r.name).replace("T", " "));
+    if (r.in_use) when.append(" ", el("span", { class: "muted", text: "(in use)" }));
+    body.append(el("tr", {},
+      when,
+      r.error ? el("td", { class: "error", colspan: "2" }, r.error) : el("td", {}, r.protocol || "—"),
+      r.error ? null : el("td", {}, fmt(r.duration, 0) + " s"),
+      el("td", {}, kB(r.size)),
+      el("td", { class: "actions" }, play,
+        el("a", { class: "btn", href: `/api/recordings/${name}`, download: r.name, text: "Download" }), del)));
+  }
+  $("#recordings-table").replaceChildren(body);
+}
 
 $("#btn-disconnect").addEventListener("click", async () => {
   closeLive();
@@ -1530,7 +1572,7 @@ async function loadCarSwitch() {
     const sel = $("#car-switch");
     sel.replaceChildren(...carList.map(v => {
       const port = (v.connection && v.connection.port) || "";
-      const via = v.simulator ? " · " + t("simulator") : port.startsWith("ble://") ? " · BLE"
+      const via = v.replay ? " · " + t("recording file") : v.simulator ? " · " + t("simulator") : port.startsWith("ble://") ? " · BLE"
         : port.startsWith("rfcomm://") ? " · Bluetooth" : port.startsWith("socket://") ? " · Wi-Fi" : port ? " · USB" : "";
       return el("option", { value: v.id }, v.name + via);
     }));
@@ -1547,7 +1589,11 @@ $("#car-switch").addEventListener("change", async e => {
   try {
     await api(`/api/vehicles/${car.id}/activate`, { method: "POST" });
     const c = car.connection || {};
-    if (car.simulator) {
+    if (car.replay) {
+      pollState();
+      toast("Pick a recording to play back in the Connection tab.");
+      showTab("conn");
+    } else if (car.simulator) {
       toast(t("Connecting to {name}…", { name: car.name }));
       await connectWith({ port: null, baudrate: null, protocol: null, simulate: true });
     } else if (c.port) {

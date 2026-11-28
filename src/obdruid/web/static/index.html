@@ -291,6 +291,7 @@
             </label>
           </div>
           <label class="check"><input type="checkbox" id="in-sim"> Simulator (no car needed)</label>
+          <label class="check"><input type="checkbox" id="in-record"> Record the communication (to play it back later without the car)</label>
           <div class="actions">
             <button class="btn btn-primary" type="submit" id="btn-connect">Connect</button>
             <button class="btn" type="button" id="btn-disconnect">Disconnect</button>
@@ -301,6 +302,11 @@
           <span class="muted" id="last-conn-text"></span>
           <button class="btn" type="button" id="btn-last-conn">Use these settings</button>
         </div>
+      </div>
+      <div class="card">
+        <h3>Recordings</h3>
+        <p class="muted hint">A recording keeps everything the car answered. Play it back to see the same data without the car, or send it with a bug report. It also holds the VIN, if the car gives one.</p>
+        <div class="table-wrap"><table class="table" id="recordings-table"><tbody><tr><td class="muted">No recordings yet.</td></tr></tbody></table></div>
       </div>
       <div class="card">
         <h3>Supported adapters</h3>

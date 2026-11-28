@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Recording a car and playing it back:** `--record` (or *Record the communication* in the web UI) saves
+  everything the car answers; `--replay FILE` (or *Play back* in the *Recordings* card) shows the same data later
+  without the car. `obdruid recordings` lists them; the web UI also downloads and deletes them.
+  Works with every adapter type (USB, Bluetooth, Wi-Fi) and with 29 bit CAN cars.
+- The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
+
+### Tests
+- A recording of a real car on 29 bit CAN (Fiat Grande Punto, petrol) is played back in the test suite.
+
 ## 0.7.1 – 2026-11-17
 
 Cars without a VIN, particulate filter in the health check.

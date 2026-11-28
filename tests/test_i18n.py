@@ -52,7 +52,7 @@ def test_server_labels_are_translated():
     texts += [dtc.system_of(code) for code in ("P0133", "P0301", "P0420", "P0700", "P1234", "P2096", "P3401",
                                                "C0035", "C1234", "B0001", "U0100", "U1000")]
     texts += [a[k] for a in about.ADAPTERS for k in ("name", "notes")] + [about.VEHICLES_NOTE, DISCLAIMER]
-    texts += ["Good", "Fair", "Poor", "spark (petrol)", "compression (diesel)", "Simulator", "My car", "Car 000002"]
+    texts += ["Good", "Fair", "Poor", "spark (petrol)", "compression (diesel)", "Simulator", "Replay", "My car", "Car 000002"]
     texts += [f"{{n}} {word}" for word in ("critical", "warning", "info", "ok", "not evaluated", "pass",
                                            "near limit", "fail")]
     texts += ["Reading status and trouble codes", "Reading freeze frame and monitor tests", "Sampling live data",

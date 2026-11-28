@@ -49,10 +49,13 @@ def _settings(ctx: typer.Context) -> ConnectionSettings:
 
 def _open(ctx: typer.Context) -> ObdSession:
     s = _settings(ctx)
-    where = "simulator" if s.simulate else (s.port or "auto detect")
+    where = (f"recording {Path(s.replay).name}" if s.replay else
+             "simulator" if s.simulate else (s.port or "auto detect"))
     with console.status(f"Connecting to the adapter ({where})..."):
         session = ObdSession(s)
         session.connect()
+    if session.recording_path:
+        err.print(f"Recording the adapter traffic into {session.recording_path}")
     return session
 
 
@@ -80,8 +83,8 @@ def _select_vehicle(session: ObdSession):
     try:
         storage = _storage()
         vin, fingerprint = session.identify()
-        vehicle = storage.select_for_vin(vin, simulated=session.simulated,
-                                         port=session.settings.port, fingerprint=fingerprint)
+        vehicle = storage.select_for_vin(vin, simulated=session.simulated, port=session.settings.port,
+                                         fingerprint=fingerprint, replay=bool(session.replay_name))
     except (OSError, ObdError):
         return None
     try:
@@ -114,6 +117,11 @@ def main(
                                                   help="Inject a simulator fault (repeatable): "
                                                        + ", ".join(FAULTS) + "."),
     sim_no_codes: bool = typer.Option(False, "--sim-no-codes", help="Simulator starts without trouble codes."),
+    record: bool = typer.Option(False, "--record", help="Record everything the car answers into a file "
+                                                     "that --replay can play back later."),
+    replay: Optional[str] = typer.Option(None, "--replay", metavar="FILE",
+                                         help="Play back a recording instead of using a car "
+                                              "(a path, or a name from: obdruid recordings)."),
     slow: bool = typer.Option(False, "--slow", help="Disable python-OBD fast mode (for picky adapters)."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show communication logs."),
     version: bool = typer.Option(False, "--version", callback=_version, is_eager=True, help="Show the version and exit."),
@@ -128,8 +136,53 @@ def main(
     if unknown:
         err.print(f"[bold red]Error:[/] unknown simulator fault(s): {', '.join(unknown)}")
         raise typer.Exit(2)
+    if replay:
+        replay = str(_find_recording(replay))
+    record_dir = str(_storage().recordings_dir) if record else None
     ctx.obj = ConnectionSettings(port=port, baudrate=baud, protocol=protocol, fast=not slow, simulate=sim,
-                                 sim_faults=faults, sim_codes=not sim_no_codes)
+                                 sim_faults=faults, sim_codes=not sim_no_codes, record=record_dir, replay=replay)
+
+
+def _find_recording(name: str) -> Path:
+    """A recording given as a path, or by its name in the recordings directory."""
+    from .core import recording
+
+    path = Path(name).expanduser()
+    if path.is_file():
+        return path
+    try:
+        return recording.find(_storage().recordings_dir, name if name.endswith(".json") else name + ".json")
+    except recording.RecordingError as e:
+        err.print(f"[bold red]Error:[/] {e}")
+        raise typer.Exit(2)
+
+
+@app.command()
+def recordings(
+    delete: Optional[str] = typer.Option(None, "--delete", metavar="NAME", help="Delete this recording."),
+):
+    """Recordings of real cars (made with --record), for --replay."""
+    from .core import recording
+
+    directory = _storage().recordings_dir
+    if delete:
+        path = _find_recording(delete)
+        path.unlink()
+        console.print(f"Deleted {path.name}")
+        return
+    found = recording.list_recordings(directory)
+    if not found:
+        console.print(f"No recordings in {directory}. Make one with: obdruid --record live")
+        return
+    t = Table("Name", "Recorded", "Protocol", "Length", "Requests", "Size")
+    for r in found:
+        if "error" in r:
+            t.add_row(r["name"], f"[red]{r['error']}[/]", "", "", "", f"{r['size'] // 1024} kB")
+            continue
+        t.add_row(r["name"], r["created"].replace("T", " "), r["protocol"], f"{r['duration']:.0f} s",
+                  str(r["requests"]), f"{r['size'] // 1024} kB")
+    console.print(t)
+    console.print(f"Directory: {directory}")
 
 
 @app.command()
@@ -447,7 +500,8 @@ def clear(
             try:
                 storage = _storage()
                 vin, fingerprint = s.identify()
-                storage.select_for_vin(vin, simulated=s.simulated, port=s.settings.port, fingerprint=fingerprint)
+                storage.select_for_vin(vin, simulated=s.simulated, port=s.settings.port, fingerprint=fingerprint,
+                                       replay=bool(s.replay_name))
                 backup = backup_before_clear(s, storage)
                 if backup:
                     console.print(f"Backup saved: {storage.record_path(storage.active()['id'], backup['id'])}")

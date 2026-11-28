@@ -176,7 +176,8 @@ class Elm327Emulator:
 
     def stop(self) -> None:
         self._stop.set()
-        self._thread.join(timeout=2)
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
         for fd in (self._master, self._slave):
             if fd is None:
                 continue
@@ -337,7 +338,8 @@ class Elm327Emulator:
             self.spaces = arg == "S1"
             return ["OK"]
         if arg.startswith("SH"):
-            if len(arg) != 5 or not all(c in "0123456789ABCDEF" for c in arg[2:]):
+            # 11 bit (3 digits) or 29 bit (6 or 8 digits) request addresses, as a real ELM327 takes them
+            if len(arg) not in (5, 8, 10) or not all(c in "0123456789ABCDEF" for c in arg[2:]):
                 return ["?"]
             self.header = arg[2:]
             return ["OK"]

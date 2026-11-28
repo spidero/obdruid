@@ -5,6 +5,7 @@ Everything is plain JSON under one data directory:
     vehicles.json                      profiles + the active one
     vehicles/<id>/dashboard.json       dashboard layout of that vehicle
     vehicles/<id>/history/<id>.json    health reports, pre-clear backups, trips
+    recordings/<date>.json             adapter traffic recorded from a car (core/recording.py)
 
 The directory is $OBDRUID_DATA, or $XDG_DATA_HOME/obdruid, or ~/.local/share/obdruid
 (on Windows: %APPDATA%\\OBDruid).
@@ -54,6 +55,11 @@ class Storage:
     def __init__(self, root: Optional[Path] = None):
         self.root = Path(root) if root else default_data_dir()
         self._lock = threading.RLock()
+
+    @property
+    def recordings_dir(self) -> Path:
+        """Recorded adapter traffic, see core/recording.py."""
+        return self.root / "recordings"
 
     @property
     def pidsets_dir(self) -> Path:
@@ -182,11 +188,12 @@ class Storage:
             shutil.rmtree(self._dir(vehicle_id), ignore_errors=True)
 
     def select_for_vin(self, vin: Optional[str], simulated: bool = False, port: Optional[str] = None,
-                       fingerprint: Optional[dict] = None) -> dict:
+                       fingerprint: Optional[dict] = None, replay: bool = False) -> dict:
         """Pick (and activate) the profile for the connected car.
 
         The simulator always gets its own "Simulator" profile, so test data never lands
-        in a real car's history. A real car with a VIN gets the profile with that VIN,
+        in a real car's history; a played back recording (`replay`, also `simulated`) gets the "Replay"
+        one. A real car with a VIN gets the profile with that VIN,
         else the active one if it has no VIN and no history yet (it adopts the VIN), else a
         new profile – a profile that already holds another car's history never adopts a VIN.
 
@@ -197,20 +204,21 @@ class Storage:
         one; else a new profile. A profile with a VIN never receives a car that reports none.
         The chosen profile remembers the fingerprint.
         """
-        vehicle = self._select(vin, simulated, port, fingerprint)
+        vehicle = self._select(vin, simulated, port, fingerprint, replay)
         if fingerprint and not vehicle.get("simulator") and vehicle.get("fingerprint") != fingerprint:
             vehicle = self.update(vehicle["id"], fingerprint=fingerprint)
         return vehicle
 
-    def _select(self, vin: Optional[str], simulated: bool, port: Optional[str], fingerprint: Optional[dict]) -> dict:
+    def _select(self, vin: Optional[str], simulated: bool, port: Optional[str], fingerprint: Optional[dict],
+                replay: bool = False) -> dict:
         with self._lock:
             everyone = self.vehicles()
             if simulated:
                 for v in everyone:
-                    if v.get("simulator"):
+                    if v.get("simulator") and bool(v.get("replay")) == replay:
                         return self.activate(v["id"])
-                vehicle = self.create("Simulator", vin=vin)
-                return self._flag_simulator(vehicle["id"])
+                vehicle = self.create("Replay" if replay else "Simulator", vin=None if replay else vin)
+                return self._flag_simulator(vehicle["id"], replay)
             real = [v for v in everyone if not v.get("simulator")]
             active = self.active()
             if active.get("simulator"):  # coming back from the simulator
@@ -250,11 +258,13 @@ class Storage:
             return self.activate(no_vin[0]["id"])
         return self.create("Car without VIN")
 
-    def _flag_simulator(self, vehicle_id: str) -> dict:
+    def _flag_simulator(self, vehicle_id: str, replay: bool = False) -> dict:
         data = self._load()
         for v in data["vehicles"]:
             if v["id"] == vehicle_id:
                 v["simulator"] = True
+                if replay:
+                    v["replay"] = True
                 self._save(data)
                 return v
         raise StorageError("Unknown vehicle")

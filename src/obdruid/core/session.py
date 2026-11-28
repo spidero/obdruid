@@ -61,6 +61,8 @@ class ConnectionSettings:
     simulate: bool = False
     sim_faults: tuple[str, ...] = ()  # see simulator.FAULTS
     sim_codes: bool = True            # simulator starts with sample trouble codes
+    record: str | None = None         # directory: note all adapter traffic into a new recording there
+    replay: str | None = None         # recording file to play back instead of a car (see core/recording.py)
 
 
 def find_ports() -> list[str]:
@@ -104,6 +106,8 @@ class ObdSession:
         self._lock = threading.RLock()
         self._conn: obd.OBD | None = None
         self._emulator = None
+        self._recorder = None                           # recording.Recorder while recording
+        self.replay_name: str | None = None             # recording played back, None for a car or the simulator
         self.last_error: str | None = None
         self._header: str | None = None                 # request address set with AT SH; None = adapter default
         self._custom: dict[str, CustomParam] = {}       # manufacturer parameters switched on for this car
@@ -115,7 +119,19 @@ class ObdSession:
             self.close()
             s = self.settings
             port = s.port
-            if s.simulate:
+            self.replay_name = None
+            if s.replay:
+                from . import recording
+
+                try:
+                    played = recording.load(s.replay)
+                except recording.RecordingError as e:
+                    self.last_error = str(e)
+                    raise ObdError(self.last_error) from e
+                self._emulator = recording.ReplayEmulator(played).start()
+                self.replay_name = played.name
+                port = self._emulator.port
+            elif s.simulate:
                 from .simulator import Elm327Emulator
 
                 kwargs = {} if s.sim_codes else {"stored_dtcs": (), "pending_dtcs": ()}
@@ -131,6 +147,13 @@ class ObdSession:
                 transports.register()
                 baudrate = baudrate or 38400       # no baud rate detection over a wireless link
                 timeout = max(timeout, 2.0)        # Bluetooth/Wi-Fi adds latency
+            self._recorder = None
+            if s.record and not s.replay:
+                from . import recording
+                from .. import __version__
+
+                transports.register()
+                port, self._recorder = recording.arm(port, s.record, program=f"OBDruid {__version__}")
             log.info("Connecting to %s", port)
             conn = obd.OBD(portstr=port, baudrate=baudrate, protocol=s.protocol,
                            fast=s.fast, timeout=timeout)
@@ -194,7 +217,18 @@ class ObdSession:
 
     @property
     def simulated(self) -> bool:
+        """True for the simulator and for a played back recording - anything that is not a live car."""
         return self._emulator is not None
+
+    @property
+    def recording_path(self):
+        """File the adapter traffic is recorded into, None when not recording."""
+        return self._recorder.path if self._recorder is not None else None
+
+    def save_recording(self) -> None:
+        """Write what was recorded so far (the file is complete only after close)."""
+        if self._recorder is not None:
+            self._recorder.save()
 
     def _require(self) -> obd.OBD:
         if not self.connected:
@@ -256,7 +290,7 @@ class ObdSession:
             version = self._query(obd.commands.ELM_VERSION).value
             voltage = self._query(obd.commands.ELM_VOLTAGE).value
             return AdapterInfo(
-                port=conn.port_name(),
+                port=conn.port_name().removeprefix("record://"),
                 elm_version=str(version).strip() if version else None,
                 voltage=round(float(voltage.magnitude), 2) if voltage is not None else None,
                 protocol=conn.protocol_name(),

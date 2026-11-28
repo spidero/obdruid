@@ -451,10 +451,12 @@ def load_sets(user_dir: Optional[Path] = None) -> tuple[list[PidSet], list[dict]
 
 # --------------------------------------------------------------------------- per car
 def enabled_sets(sets: list[PidSet], vehicle: dict, simulated: bool) -> list[PidSet]:
-    """Sets switched on for this car: the user's choice in the profile; the simulator gets its demo set."""
+    """Sets switched on for this car: the user's choice in the profile; the simulator gets its demo set
+    (a played back recording does not: it only knows what the recorded car was asked)."""
     chosen = set(vehicle.get("pidsets") or [])
+    demo = simulated and not vehicle.get("replay")
     return [s for s in sets
-            if (s.simulator_only and simulated) or (not s.simulator_only and s.id in chosen)]
+            if (s.simulator_only and demo) or (not s.simulator_only and s.id in chosen)]
 
 
 def apply(session, storage, vehicle: dict, reprobe: bool = False) -> dict:

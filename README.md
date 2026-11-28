@@ -206,11 +206,26 @@ obdruid web --host 0.0.0.0          # ...reachable from the local network
 obdruid gui                         # desktop window
 obdruid gui --remote raspberrypi.local   # desktop window showing another machine's web UI
 obdruid --sim live                  # anything above, against the simulator
+obdruid --record health             # ...and record what the car answers
+obdruid recordings                  # recordings made so far
+obdruid --replay 2026-11-28_100418 live   # play a recording back, no car needed
 ```
 
 Options can also be set with environment variables: `OBD_PORT`, `OBD_BAUD`,
 `OBD_PROTOCOL`, `OBD_SIM=1`, `OBD_WEB_HOST`, `OBD_WEB_PORT`, `OBD_REMOTE`.
 Use the stable `/dev/serial/by-id/...` path instead of `/dev/ttyUSB0` when possible.
+
+### Recording a car and playing it back
+
+`--record` (or *Record the communication* in the *Connection* tab) notes everything the adapter is asked and
+everything the car answers into a file in the data directory (`recordings/`). Later, `--replay` (or *Play back*
+in the *Recordings* card) answers from that file instead of a car: the dashboard, codes, monitor tests and the
+health check show what the car showed, with live values changing the way they did. Requests the car was
+never asked get no answer.
+
+Useful to show a car's data at the desk, to compare before and after a repair, or to attach to a bug report:
+a recording shows exactly what your car sends. It holds the VIN if your car reports one – look before you share
+it. A played back recording gets its own *Replay* profile, so it never mixes with the car's history.
 
 ### Desktop window for a remote adapter
 

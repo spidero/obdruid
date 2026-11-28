@@ -709,7 +709,24 @@
   "no": "nie",
   "Simulator – particulate filter": "Symulator – filtr cząstek stałych",
   "Ford diesel – particulate filter": "Ford diesel – filtr cząstek stałych",
-  "Hyundai i30 (2007–2012) petrol – engine": "Hyundai i30 (2007–2012) benzyna – silnik"
+  "Hyundai i30 (2007–2012) petrol – engine": "Hyundai i30 (2007–2012) benzyna – silnik",
+  "Record the communication (to play it back later without the car)": "Nagrywaj komunikację (do odtworzenia później bez auta)",
+  "Recordings": "Nagrania",
+  "A recording keeps everything the car answered. Play it back to see the same data without the car, or send it with a bug report. It also holds the VIN, if the car gives one.": "Nagranie zawiera wszystko, co odpowiedziało auto. Odtwórz je, żeby zobaczyć te same dane bez auta, albo dołącz do zgłoszenia błędu. Zawiera też VIN, jeśli auto go podaje.",
+  "No recordings yet.": "Nie ma jeszcze nagrań.",
+  "(recording {name})": "(nagranie {name})",
+  "recording": "nagrywanie",
+  "Recorded": "Nagrano",
+  "Length": "Długość",
+  "Size": "Rozmiar",
+  "Play back": "Odtwórz",
+  "Download": "Pobierz",
+  "Delete the recording {name}?": "Usunąć nagranie {name}?",
+  "(in use)": "(w użyciu)",
+  "Pick a recording to play back in the Connection tab.": "Wybierz nagranie do odtworzenia w zakładce Połączenie.",
+  "Replay": "Odtworzenie",
+  "The recording is in use - disconnect first": "Nagranie jest w użyciu – najpierw się rozłącz",
+  "recording file": "nagranie"
  },
  "patterns": [
   [
