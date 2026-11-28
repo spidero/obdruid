@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **macOS app** (`OBDruid-<version>-macos-arm64.dmg` for Apple Silicon, `-x86_64.dmg` for Intel Macs): opens in its
+  own window; data in `~/Library/Application Support/OBDruid`. Not signed by Apple – the first start needs
+  *Open Anyway* in *Privacy & Security*.
+
 ## 0.8.0 – 2026-11-28
 
 Recording a car, model recognition, longer charts, Linux packages.
