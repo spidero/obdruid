@@ -251,12 +251,30 @@
         <div class="card"><h3>Vehicle</h3><dl id="info-vehicle"><dt>—</dt><dd></dd></dl></div>
       </div>
       <div class="card">
+        <h3>Car model</h3>
+        <p class="muted">Cars without a VIN do not say what they are. The program can guess the make from the calibration IDs, the control unit's name and the protocol – check it against the car's papers. The make you save suggests matching manufacturer parameters.</p>
+        <form id="model-form" class="row">
+          <label class="field">Make <input id="in-make" autocomplete="off"></label>
+          <label class="field">Model <input id="in-model" autocomplete="off"></label>
+          <label class="field">Year <input id="in-year" type="number" min="1980" max="2100" step="1"></label>
+        </form>
+        <div class="actions">
+          <button class="btn btn-primary" type="submit" form="model-form" id="btn-model-save">Save</button>
+          <button class="btn" type="button" id="btn-model-guess">Recognise the model</button>
+        </div>
+        <div id="model-guess"></div>
+      </div>
+      <div class="card">
         <h3>Readiness monitors</h3>
         <div class="readiness" id="readiness"><p class="muted">No data.</p></div>
       </div>
       <div class="card">
         <h3>Manufacturer parameters</h3>
         <p class="muted">Extra values read with the car maker's own identifiers, for example the soot load of a particulate filter. Switch a set on for this car and the program checks once which of its parameters the car answers. Reading only: nothing is written to the car.</p>
+        <div class="test-request">
+          <p data-i18n-html><strong>Please help test them.</strong> Most parameters come from community lists and were not checked on a real car. If you switch a set on, tell us which parameters your car answers and whether the values look right (for example oil temperature close to the coolant temperature on a warm engine). Give the make, model, engine and year, and attach a recording (<em>Connection → Record the communication</em>). Every confirmed parameter is marked as verified for everyone.</p>
+          <a class="btn" href="https://github.com/spidero/obdruid/issues/new" target="_blank" rel="noopener">Report a test result</a>
+        </div>
         <div id="pidsets"><p class="muted">No data.</p></div>
         <div class="pidsets-actions">
           <button class="btn" id="btn-pidsets-probe" title="Ask the car again for every parameter of the sets that are switched on">Check again</button>

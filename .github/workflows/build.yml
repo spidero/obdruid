@@ -53,7 +53,7 @@ jobs:
         run: |
           $version = (Select-String -Path src/obdruid/__init__.py -Pattern '__version__ = "(.*)"').Matches[0].Groups[1].Value
           Compress-Archive -Path dist/OBDruid -DestinationPath "dist/OBDruid-$version-windows-x64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: dist/*.zip
@@ -105,7 +105,7 @@ jobs:
           obdruid --version
           obdruid --sim info
           sudo apt-get remove -y obdruid
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: |

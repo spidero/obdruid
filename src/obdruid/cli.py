@@ -251,6 +251,45 @@ def info(ctx: typer.Context):
 
 
 @app.command()
+def identify(
+    ctx: typer.Context,
+    save: Optional[str] = typer.Option(None, "--save", metavar="MAKE",
+                                       help="Store this make in the car's profile, e.g. --save Fiat."),
+    model: Optional[str] = typer.Option(None, "--model", help="With --save: the model, e.g. \"Grande Punto\"."),
+    year: Optional[int] = typer.Option(None, "--year", help="With --save: the model year."),
+):
+    """Guess the make of the car (VIN, calibration IDs, ECU name, protocol) - useful when it reports no VIN."""
+    try:
+        with _open(ctx) as s:
+            found = s.identify_model()
+            vehicle = _select_vehicle(s) if save else None
+    except ObdError as e:
+        _fail(e)
+    t = Table(show_header=False, box=None)
+    t.add_column(style="bold")
+    t.add_column()
+    t.add_row("VIN", found.vin or "not reported by the car")
+    t.add_row("Protocol", f"{found.protocol_name} (#{found.protocol})")
+    t.add_row("Modules", " ".join(found.ecus) or "?")
+    t.add_row("Calibration IDs", ", ".join(found.calibration_ids) or "none")
+    t.add_row("ECU name", ", ".join(found.ecu_names) or "none")
+    console.print(t)
+    if found.candidates:
+        c = Table("Make", "Confidence", "Why")
+        for cand in found.candidates:
+            c.add_row(" / ".join(cand.makes), cand.confidence, "\n".join(map(str, cand.reasons)))
+        console.print(c)
+    for note in found.notes:
+        console.print(f"[dim]{note}[/]")
+    console.print("[dim]Only hints: check the car's papers. Store the answer with --save MAKE --model ... --year ...[/]")
+    if save:
+        if vehicle is None:
+            _fail(ObdError("Could not open the vehicle profiles"))
+        _storage().update(vehicle["id"], make=save, model=model, year=year)
+        console.print(f"Saved in the profile \"{vehicle['name']}\": {save} {model or ''} {year or ''}".rstrip())
+
+
+@app.command()
 def pids(ctx: typer.Context):
     """Live parameters supported by the car."""
     try:

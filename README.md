@@ -201,6 +201,7 @@ obdruid live RPM SPEED COOLANT_TEMP -i 0.25 --csv drive.csv
 obdruid pids                        # parameters supported by the car
 obdruid live RPM FUEL_FLOW FUEL_ECONOMY TRIP_DISTANCE   # calculated fuel use and trip values
 obdruid did 22F190                  # one manufacturer identifier, raw answer (read only)
+obdruid identify                    # guess the make (cars without a VIN); --save Fiat --model "Grande Punto"
 obdruid dtc                         # stored, pending and permanent codes + freeze frame
 obdruid dtc --json
 obdruid tests                       # on-board monitor test results (mode 06)
@@ -418,6 +419,16 @@ identifier (different bytes or bits) – it is asked for only once per read.
 formula will see – handy for checking a definition. A complete example is
 [`simulator.toml`](src/obdruid/core/pidsets/simulator.toml). Found identifiers that work on your
 car? Please share them in an issue or a pull request.
+
+### Which car is it? (make and model)
+
+Many older cars do not report their VIN. *Vehicle info → Car model → Recognise the model* (or
+`obdruid identify`) collects what the car does say – calibration IDs (service 09 04), the control unit's
+name (09 0A), the protocol and the address the engine answers from – and shows the makes this points to,
+with the reasons: e.g. Toyota and Honda number their engine software in their own way, and 29 bit CAN with
+the engine at `18DAF110` is typical for the Fiat group. These are hints, so check them against the car's
+papers. Save the make, model and year in the profile: the make also suggests matching manufacturer
+parameter sets for a car without a VIN.
 
 ### Vehicle profiles and history
 

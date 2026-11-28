@@ -337,6 +337,19 @@ class ObdSession:
                 ecus = []
             return vehicle_id.make_fingerprint(conn.protocol_id(), ecus, pids)
 
+    def identify_model(self):
+        """What the car tells about its make (VIN, calibration IDs, ECU name, protocol) - see vehicle_model."""
+        from . import vehicle_model
+
+        with self._lock:
+            conn = self._require()
+            vin = self.vin()
+            fingerprint = self.fingerprint() or {}
+            calids = vehicle_model.read_strings(self._raw, 0x04, 16)
+            names = vehicle_model.read_strings(self._raw, 0x0A, 20)
+            return vehicle_model.guess(vin, conn.protocol_id() or "", conn.protocol_name() or "",
+                                       list(fingerprint.get("ecus") or []), calids, names)
+
     def status(self) -> VehicleStatus:
         with self._lock:
             value = self._query(obd.commands.STATUS).value

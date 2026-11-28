@@ -280,21 +280,35 @@ class PidSet:
     def simulator_only(self) -> bool:
         return bool(self.match.get("simulator"))
 
-    def suggested_for(self, vin: Optional[str], year: Optional[int], fuel: Optional[str]) -> bool:
+    def suggested_for(self, vin: Optional[str], year: Optional[int], fuel: Optional[str],
+                      make: Optional[str] = None) -> bool:
         """True when the file says it was written for a car like this one. Only a hint - sets are
-        switched on per car by the user, and probing decides which parameters really answer."""
+        switched on per car by the user, and probing decides which parameters really answer.
+        A car without a VIN can be matched by the make stored in its profile instead."""
         if self.simulator_only:
             return False
         wmi, fuels, years = self.match.get("wmi"), self.match.get("fuel"), self.match.get("years")
         if not wmi and not fuels:
             return False
         if wmi and not (vin and any(vin.upper().startswith(prefix) for prefix in wmi)):
-            return False
+            if vin or not make or not self._made_by(make):
+                return False
         if fuels and fuel not in fuels:
             return False
         if years and year is not None and not years[0] <= year <= years[1]:
             return False
         return True
+
+    def _made_by(self, make: str) -> bool:
+        """Does one of the set's VIN prefixes belong to this make (by the VIN decoder's maker table)?"""
+        from .vin import WMI
+
+        wanted = make.strip().lower()
+        for prefix in self.match.get("wmi") or []:
+            names = {name.lower() for code, name in WMI.items() if code.startswith(prefix) or prefix.startswith(code)}
+            if any(wanted == part.strip() for name in names for part in name.split("/")):
+                return True
+        return False
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "source": self.source, "license": self.license,

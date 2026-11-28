@@ -202,6 +202,9 @@ class VehicleRequest(BaseModel):
     vin: Optional[str] = None
     fuel: Optional[str] = None
     notes: Optional[str] = None
+    make: Optional[str] = None       # chosen by the user, e.g. after "Recognise the model"
+    model: Optional[str] = None
+    year: Optional[int] = None
 
 
 class TripResetRequest(BaseModel):
@@ -376,11 +379,17 @@ def create_app(settings: Optional[ConnectionSettings] = None, connect: bool = Tr
             data = s.to_dict()
             data["enabled"] = s.id in enabled
             data["locked"] = s.simulator_only
-            data["suggested"] = s.suggested_for(vehicle.get("vin"), info.year if info else None, vehicle.get("fuel"))
+            data["suggested"] = s.suggested_for(vehicle.get("vin"), info.year if info else vehicle.get("year"),
+                                                vehicle.get("fuel"), vehicle.get("make"))
             for p in data["params"]:
                 p["probe"] = probe.get(p["key"], "") if s.id in enabled else ""
             out.append(data)
         return {"sets": out, "errors": errors, "connected": connected, "vehicle": vehicle["name"]}
+
+    @app.get("/api/vehicle/model")
+    def get_vehicle_model():
+        """Hints about the connected car's make (VIN, calibration IDs, ECU name, protocol)."""
+        return guarded(lambda s: s.identify_model().to_dict())
 
     @app.get("/api/pidsets")
     def get_pid_sets():

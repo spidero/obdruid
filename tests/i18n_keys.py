@@ -81,7 +81,7 @@ JS_IGNORE = {"btn btn-danger", "tile type-value", "btn btn-primary", "btn btn-sm
              "mon-bar none", "mono muted", "muted group-note", "script, style, [data-i18n-html]", "table wrap",
              "viewBox", "not supported", "should work", "{email}", "Bluetooth", "BLE", "ble://", "rfcomm://", "socket://", "&print=1", "serviceWorker", "nosupport", "obd.support"}
 # lower-case words the script shows that the literal filter cannot tell from code
-JS_EXTRA = {"complete", "incomplete", "simulator", "ON", "off", "petrol", "diesel", "lpg", "OK",
+JS_EXTRA = {"sure", "likely", "possible", "complete", "incomplete", "simulator", "ON", "off", "petrol", "diesel", "lpg", "OK",
             "unverified", "verified", "answers", "built-in"}
 
 

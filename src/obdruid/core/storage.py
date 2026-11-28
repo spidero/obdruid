@@ -152,7 +152,8 @@ class Storage:
             for v in data["vehicles"]:
                 if v["id"] != vehicle_id:
                     continue
-                for key in ("name", "vin", "fuel", "notes", "connection", "pidsets", "pid_probe", "fingerprint"):
+                for key in ("name", "vin", "fuel", "notes", "connection", "pidsets", "pid_probe", "fingerprint",
+                            "make", "model", "year"):
                     if key in changes and changes[key] is not None:
                         v[key] = changes[key]
                 if v["fuel"] not in FUELS:

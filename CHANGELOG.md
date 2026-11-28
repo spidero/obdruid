@@ -15,6 +15,10 @@
   file, *Load* shows it again (the live tiles keep running underneath).
 - **Linux packages `.deb` and `.rpm`** (x86_64 and ARM 64-bit) next to the AppImages: install with
   `sudo apt install ./obdruid_*.deb` or `sudo dnf install ./obdruid-*.rpm`; `obdruid` command and a menu entry.
+- **Recognise the car model** (*Vehicle info → Car model*, `obdruid identify`): calibration IDs, ECU name,
+  protocol and engine address point to the make, with the reasons; make, model and year are saved in the
+  vehicle profile and suggest PID sets for cars without a VIN.
+- A request to test the manufacturer parameters, with a link for reporting results.
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
 ### Fixed
@@ -22,6 +26,9 @@
   protocol: the protocol of its last connection and of its health reports now counts. Two cars without a VIN
   merged into one profile this way.
 - The car switcher shows how a car without a VIN is told apart (protocol, answering module).
+
+### Changed
+- CI: artifact actions moved to the Node.js 24 versions (no more deprecation warnings).
 
 ### Tests
 - A recording of a real car on 29 bit CAN (Fiat Grande Punto, petrol) is played back in the test suite.

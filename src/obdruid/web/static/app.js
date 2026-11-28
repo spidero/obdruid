@@ -1435,6 +1435,62 @@ async function loadInfo() {
 }
 $("#btn-info").addEventListener("click", () => { loadInfo(); loadPidSets(); });
 
+// ---------------------------------------------------------------- car model (make / model / year in the profile)
+function fillModelForm() {
+  const v = ui.vehicle || {};
+  $("#in-make").value = v.make || "";
+  $("#in-model").value = v.model || "";
+  $("#in-year").value = v.year || "";
+}
+
+$("#model-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!ui.vehicle) return;
+  const year = parseInt($("#in-year").value, 10);
+  try {
+    ui.vehicle = await api(`/api/vehicles/${ui.vehicle.id}`, { method: "PUT", body: {
+      make: $("#in-make").value.trim(), model: $("#in-model").value.trim(), year: Number.isFinite(year) ? year : null } });
+    toast("Saved");
+    loadPidSets();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("#btn-model-guess").addEventListener("click", async () => {
+  const box = $("#model-guess");
+  const btn = $("#btn-model-guess");
+  btn.disabled = true;
+  box.replaceChildren(el("p", { class: "muted", text: "Asking the car…" }));
+  try {
+    const g = await api("/api/vehicle/model");
+    const facts = el("dl");
+    fillDl(facts, [
+      ["VIN", g.vin || "not reported by the car"],
+      ["Protocol", `${g.protocol_name} (#${g.protocol})`],
+      ["Modules", g.ecus.join(" ") || "?"],
+      ["Calibration IDs", g.calibration_ids.join(", ") || "none"],
+      ["ECU name", g.ecu_names.join(", ") || "none"],
+    ]);
+    const list = el("div", { class: "model-candidates" });
+    for (const c of g.candidates) {
+      const use = el("button", { class: "btn btn-small", type: "button", text: "Use" });
+      use.addEventListener("click", () => {
+        $("#in-make").value = c.make;
+        if (g.year && !$("#in-year").value) $("#in-year").value = g.year;
+        $("#in-model").focus();
+      });
+      list.append(el("div", { class: "model-candidate" },
+        el("strong", {}, c.makes.join(" / ")), " ", el("span", { class: "chip " + (c.confidence === "high" ? "ok" : c.confidence === "medium" ? "info" : ""), text: CONFIDENCE[c.confidence] }),
+        " ", use,
+        el("ul", {}, ...c.reasons.map(r => el("li", { class: "muted" }, reasonText(r))))));
+    }
+    box.replaceChildren(facts, list, ...g.notes.map(n => el("p", { class: "muted" }, reasonText(n))),
+      el("p", { class: "muted", text: "Only hints: check the car's papers, then save the make and model." }));
+  } catch (err) { box.replaceChildren(); toast(err.message, true); }
+  finally { btn.disabled = false; }
+});
+const CONFIDENCE = { high: "sure", medium: "likely", low: "possible" };
+function reasonText(r) { return t(r.why) + (r.value ? ": " + r.value : ""); }
+
 // ---------------------------------------------------------------- manufacturer parameters (PID sets)
 // What the car said when a parameter was asked for the first time.
 function probeChip(result) {
