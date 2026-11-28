@@ -123,6 +123,7 @@ const ui = {
   interval: store.get("interval", 0.5),
   paused: false,
   series: {},          // key -> {values: [[time ms, value]...], min, max}
+  view: null,          // chart data loaded from a file, shown instead of the live tiles
   chartRange: store.get("chart-range", 300),   // seconds shown in the tile charts
   ws: null,
   recording: null,     // {keys, rows}
@@ -469,7 +470,7 @@ function updateTiles(readings) {
 
   let alarm = false;
   for (const r of readings) {
-    const tile = $(`.tile[data-key="${r.key}"]`);
+    const tile = $(`#tiles .tile[data-key="${r.key}"]`);
     if (!tile) continue;
     const p = paramOf(r.key);
     const cfg = tileConfig(r.key);
@@ -541,7 +542,7 @@ $("#btn-trip-reset").addEventListener("click", async () => {
 
 // Tile chart over the chosen time span, newest reading at the right edge. Readings are averaged per pixel
 // column (30 minutes are thousands of them), and a pause in the data breaks the line.
-function drawSpark(canvas, series) {
+function drawSpark(canvas, series, endTime = null) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -549,7 +550,7 @@ function drawSpark(canvas, series) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const span = ui.chartRange * 1000, end = Date.now(), start = end - span;
+  const span = ui.chartRange * 1000, end = endTime || Date.now(), start = end - span;
   const columns = new Map();   // pixel column -> [sum, count]
   for (const [t, v] of series) {
     if (t < start) continue;
@@ -597,10 +598,89 @@ function drawSpark(canvas, series) {
 
 function redrawCharts() {
   for (const [key, s] of Object.entries(ui.series)) {
-    const c = $(`.tile[data-key="${key}"] canvas`);
+    const c = $(`#tiles .tile[data-key="${key}"] canvas`);
     if (c) drawSpark(c, s.values);
   }
+  if (ui.view) {
+    for (const s of ui.view.series) {
+      const c = $(`#tiles-view .tile[data-key="${CSS.escape(s.key)}"] canvas`);
+      if (c) drawSpark(c, s.values, ui.view.end);
+    }
+  }
 }
+
+// ---------------------------------------------------------------- saved chart data
+// "Save" writes what the tile charts hold (up to 30 minutes) to a JSON file in the browser;
+// "Load" shows such a file above the live tiles, which keep running underneath.
+const CHARTS_KIND = "obdruid-charts";
+
+function saveCharts() {
+  const series = ui.keys.map(key => {
+    const p = paramOf(key), s = ui.series[key];
+    return { key, label: p.label, unit: p.unit, decimals: p.decimals ?? 1,
+             values: s ? s.values : [], min: s ? s.min : null, max: s ? s.max : null };
+  }).filter(s => s.values.length);
+  if (!series.length) { toast("No chart data yet", true); return; }
+  const now = new Date();
+  const data = { format: 1, kind: CHARTS_KIND, saved: now.toISOString(), vehicle: ui.vehicle ? ui.vehicle.name : "",
+                 interval: ui.interval, series };
+  const stamp = now.toISOString().slice(0, 16).replace("T", "_").replace(":", "");
+  const name = (ui.vehicle ? ui.vehicle.name : "car").replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  downloadBlob(new Blob([JSON.stringify(data)], { type: "application/json" }), `obdruid-charts-${name}-${stamp}.json`);
+}
+
+function parseCharts(text) {
+  const data = JSON.parse(text);
+  if (!data || data.kind !== CHARTS_KIND || data.format !== 1 || !Array.isArray(data.series)) throw new Error("Not an OBDruid chart file");
+  const series = data.series.filter(s => s && typeof s.key === "string" && Array.isArray(s.values))
+    .map(s => ({ key: s.key, label: String(s.label || s.key), unit: String(s.unit || ""), decimals: Number(s.decimals ?? 1),
+                 values: s.values.filter(v => Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) }))
+    .filter(s => s.values.length);
+  if (!series.length) throw new Error("Not an OBDruid chart file");
+  const end = Math.max(...series.map(s => s.values[s.values.length - 1][0]));
+  const start = Math.min(...series.map(s => s.values[0][0]));
+  return { series, end, start, vehicle: String(data.vehicle || ""), saved: String(data.saved || "") };
+}
+
+function showCharts(view) {
+  ui.view = view;
+  const grid = $("#tiles-view");
+  grid.replaceChildren(...view.series.map(s => {
+    const vals = s.values.map(v => v[1]);
+    const last = vals[vals.length - 1];
+    return el("div", { class: "tile type-value", "data-key": s.key },
+      el("div", { class: "label", text: s.label, title: t(s.label) }),
+      el("div", { class: "value" }, el("span", { class: "num" }, fmt(last, s.decimals)), el("span", { class: "unit", text: s.unit })),
+      el("div", { class: "minmax" }, `min ${fmt(Math.min(...vals), s.decimals)} · max ${fmt(Math.max(...vals), s.decimals)}`),
+      el("canvas", { height: "44" }));
+  }));
+  const when = new Date(view.end).toLocaleString(i18n.lang === "pl" ? "pl-PL" : "en-US");
+  const minutes = Math.max(1, Math.round((view.end - view.start) / 60000));
+  $("#view-text").textContent = t("Saved charts: {car} · {when} · {minutes} min", { car: view.vehicle || "—", when, minutes });
+  $("#view-bar").hidden = grid.hidden = false;
+  $("#tiles").hidden = true;
+  redrawCharts();
+}
+
+function closeCharts() {
+  ui.view = null;
+  $("#view-bar").hidden = $("#tiles-view").hidden = true;
+  $("#tiles-view").replaceChildren();
+  $("#tiles").hidden = false;
+  redrawCharts();
+}
+
+$("#btn-charts-save").addEventListener("click", saveCharts);
+$("#btn-charts-load").addEventListener("click", () => $("#charts-file").click());
+$("#btn-view-close").addEventListener("click", closeCharts);
+$("#charts-file").addEventListener("change", async ev => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  if (file.size > 50 * 1024 * 1024) { toast("The file is too large", true); return; }
+  try { showCharts(parseCharts(await file.text())); showTab("dash"); }
+  catch (e) { toast(e instanceof SyntaxError ? "Not an OBDruid chart file" : e.message, true); }
+});
 
 function openLive() {
   closeLive();

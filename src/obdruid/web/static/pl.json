@@ -736,7 +736,14 @@
   "5 min": "5 min",
   "10 min": "10 min",
   "15 min": "15 min",
-  "30 min": "30 min"
+  "30 min": "30 min",
+  "Load": "Wczytaj",
+  "Back to live data": "Wróć do odczytu na żywo",
+  "Save the chart data of the last 30 minutes to a file": "Zapisz do pliku dane z wykresów z ostatnich 30 minut",
+  "Show chart data saved earlier": "Pokaż zapisane wcześniej dane z wykresów",
+  "Saved charts: {car} · {when} · {minutes} min": "Zapisane wykresy: {car} · {when} · {minutes} min",
+  "No chart data yet": "Nie ma jeszcze danych na wykresach",
+  "Not an OBDruid chart file": "To nie jest plik wykresów OBDruid"
  },
  "patterns": [
   [

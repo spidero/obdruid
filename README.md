@@ -310,6 +310,10 @@ Every tile can be a number with a history line, a gauge or a large chart, with i
 warning/alarm limits (coloured tile, optional beep). Drag tiles to reorder them. The layout is stored
 on the server per vehicle, so the phone and the laptop show the same dashboard.
 
+The charts show the last 1 to 30 minutes (*Chart* in the toolbar). *Save* writes the chart data of the
+last 30 minutes to a file; *Load* shows such a file above the live tiles – to look at a drive again or to
+compare before and after a repair – and *Back to live data* returns.
+
 Calculated parameters: fuel flow (l/h), instant and average consumption (l/100 km), trip distance,
 fuel used, time and average speed. Fuel flow comes from the ECU's fuel rate (PID 5E) when the car
 reports it, otherwise it is estimated from the mass air flow for petrol and LPG (set the fuel in the

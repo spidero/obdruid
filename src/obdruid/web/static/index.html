@@ -69,6 +69,9 @@
         <div class="toolbar-group">
           <button class="btn" id="btn-sound" aria-pressed="false" title="Beep when a value reaches its alarm limit">Alarm sound: off</button>
           <button class="btn" id="btn-record">● Record CSV</button>
+          <button class="btn" id="btn-charts-save" title="Save the chart data of the last 30 minutes to a file">Save</button>
+          <button class="btn" id="btn-charts-load" title="Show chart data saved earlier">Load</button>
+          <input type="file" id="charts-file" accept=".json,application/json" hidden>
           <button class="btn" id="btn-params">Parameters…</button>
         </div>
       </div>
@@ -82,6 +85,11 @@
         <span class="muted" id="trip-note"></span>
         <button class="btn" id="btn-trip-reset" title="Save the trip to the history and start a new one">Save &amp; reset trip</button>
       </div>
+      <div class="view-bar" id="view-bar" hidden>
+        <span id="view-text"></span>
+        <button class="btn btn-primary" type="button" id="btn-view-close">Back to live data</button>
+      </div>
+      <div class="grid" id="tiles-view" hidden></div>
       <div class="grid" id="tiles"></div>
       <p class="empty" id="dash-empty" hidden>Connect to the car to see live data.</p>
     </section>

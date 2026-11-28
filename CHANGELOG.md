@@ -11,6 +11,8 @@
   cylinder, injection, boost, gearbox – 80 unverified parameters from 56 OBDb models, with Polish labels.
 - **Tile charts over a chosen time span:** 1, 2, 5, 10, 15 or 30 minutes (*Chart* next to *Interval*); the
   dashboard keeps the last 30 minutes, newest reading at the right edge, pauses in the data break the line.
+- **Save and load chart data:** *Save* on the dashboard writes the last 30 minutes of the tile charts to a
+  file, *Load* shows it again (the live tiles keep running underneath).
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
 ### Fixed
