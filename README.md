@@ -348,12 +348,13 @@ Sets that come with the program:
 | Toyota – engine and gearbox | service 21 blocks: fuel trims, air-fuel sensors, catalyst temperatures, knock, throttle, oil and gearbox temperatures (also Peugeot 107 / Citroën C1) | **unverified**, 80 parameters from 40 OBDb models (CC BY-SA 4.0) |
 | Hyundai / Kia – engine and gearbox | injection times, misfires per cylinder, knock retard, gearbox oil temperature, current gear | **unverified**, 80 parameters from 56 OBDb models (CC BY-SA 4.0) |
 | Renault / Dacia – engine and gearbox | coolant and oil temperature, boost and manifold pressure, particulate filter pressure, knock per cylinder, oil dilution, gearbox temperature | **unverified**, 80 parameters from 15 OBDb models (CC BY-SA 4.0) |
+| GM (Chevrolet, GMC, Buick, Cadillac) – engine and gearbox | oil pressure, temperature and remaining life, knock retard, misfires per cylinder, injector pulse widths, ethanol content, boost pressure, gearbox oil temperature and current gear | **unverified**, 80 parameters from 56 OBDb models (CC BY-SA 4.0) |
 | Simulator – particulate filter | demo for `--sim` | made-up identifiers |
 
 The make-wide sets are merged over many models and engines, mostly from recent years: a given car
 answers only a part of them, and probing a set takes a little while (it asks for each identifier
 once). There is no set for Peugeot/Citroën/Opel engines yet – OBDb has hardly any data for their
-engine modules. Other makes can be converted with
+engine modules (the GM set is built from American models; European Opels use other engine modules). Other makes can be converted with
 [`tools/obdb_convert.py`](tools/obdb_convert.py) (needs only Python):
 
 ```bash

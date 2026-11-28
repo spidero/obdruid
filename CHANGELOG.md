@@ -7,6 +7,8 @@
   everything the car answers; `--replay FILE` (or *Play back* in the *Recordings* card) shows the same data later
   without the car. `obdruid recordings` lists them; the web UI also downloads and deletes them.
   Works with every adapter type (USB, Bluetooth, Wi-Fi) and with 29 bit CAN cars.
+- **PID set for GM** (Chevrolet, GMC, Buick, Cadillac): oil pressure and life, knock retard, misfires per
+  cylinder, injection, boost, gearbox – 80 unverified parameters from 56 OBDb models, with Polish labels.
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
 ### Tests
