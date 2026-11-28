@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 – 2026-11-28
+
+OBDruid for macOS.
 
 ### Added
 - **macOS app** (`OBDruid-<version>-macos-arm64.dmg` for Apple Silicon, `-x86_64.dmg` for Intel Macs): opens in its

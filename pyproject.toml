@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "obdruid"
-version = "0.8.0"
+version = "0.8.1"
 description = "OBD-II workshop tool: live data, reading and clearing trouble codes (CLI, web UI, desktop GUI)"
 readme = "README.md"
 requires-python = ">=3.11"
