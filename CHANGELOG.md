@@ -11,6 +11,12 @@
   cylinder, injection, boost, gearbox – 80 unverified parameters from 56 OBDb models, with Polish labels.
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
+### Fixed
+- A profile made before fingerprints (0.7.1) no longer takes over a car without a VIN that talks another
+  protocol: the protocol of its last connection and of its health reports now counts. Two cars without a VIN
+  merged into one profile this way.
+- The car switcher shows how a car without a VIN is told apart (protocol, answering module).
+
 ### Tests
 - A recording of a real car on 29 bit CAN (Fiat Grande Punto, petrol) is played back in the test suite.
 

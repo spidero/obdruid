@@ -52,6 +52,19 @@ def same_car(a: Optional[dict], b: Optional[dict]) -> Optional[bool]:
     return len(first & second) / len(first | second) >= MIN_PID_SIMILARITY
 
 
+# protocol names as python-OBD gives them -> ELM327 protocol number
+_PROTOCOL_NAMES = {"SAE J1850 PWM": "1", "SAE J1850 VPW": "2", "ISO 9141-2": "3", "KWP 5BAUD": "4", "KWP FAST": "5",
+                   "CAN 11/500": "6", "CAN 29/500": "7", "CAN 11/250": "8", "CAN 29/250": "9", "J1939": "A"}
+
+
+def protocol_id(name: Optional[str]) -> str:
+    """ELM327 protocol number of a protocol name, e.g. "ISO 15765-4 (CAN 29/500)" -> "7"; "" if unknown."""
+    for part, number in _PROTOCOL_NAMES.items():
+        if name and part in name:
+            return number
+    return ""
+
+
 def describe(fingerprint: Optional[dict]) -> str:
     """Short text for the user, e.g. "protocol 6, modules E8 E9, 34 PIDs"."""
     if not fingerprint:

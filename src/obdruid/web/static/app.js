@@ -1565,6 +1565,16 @@ $("#btn-bt-scan").addEventListener("click", async () => {
 // ---------------------------------------------------------------- car switcher (header)
 // Each profile remembers the adapter that last worked, so picking a car also connects to it.
 let carList = [];
+// How a car without a VIN is told apart, e.g. " · no VIN: CAN 29/500, module 10" - shows when two cars merged
+function carIdentity(v) {
+  if (v.vin || v.simulator) return "";
+  const name = (v.connection && v.connection.protocol_name) || "";
+  const proto = (name.match(/\(([^)]+)\)/) || [, name])[1];
+  const ecus = (v.fingerprint && v.fingerprint.ecus) || [];
+  const parts = [proto, ecus.length ? t("module {ids}", { ids: ecus.join(" ") }) : ""].filter(Boolean);
+  return parts.length ? ` · ${t("no VIN")}: ${parts.join(", ")}` : ` · ${t("no VIN")}`;
+}
+
 async function loadCarSwitch() {
   try {
     const data = await api("/api/vehicles");
@@ -1574,7 +1584,7 @@ async function loadCarSwitch() {
       const port = (v.connection && v.connection.port) || "";
       const via = v.replay ? " · " + t("recording file") : v.simulator ? " · " + t("simulator") : port.startsWith("ble://") ? " · BLE"
         : port.startsWith("rfcomm://") ? " · Bluetooth" : port.startsWith("socket://") ? " · Wi-Fi" : port ? " · USB" : "";
-      return el("option", { value: v.id }, v.name + via);
+      return el("option", { value: v.id }, v.name + via + carIdentity(v));
     }));
     sel.value = data.active;
   } catch { /* the switcher is optional */ }

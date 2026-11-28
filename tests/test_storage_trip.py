@@ -221,3 +221,32 @@ def test_fingerprint_never_moves_a_car_with_a_vin(tmp_path):
     car = st.select_for_vin("WF0XXXTTFXDM00001", fingerprint=None)
     assert st.select_for_vin(None, fingerprint=_fp())["id"] != car["id"]
     assert st.select_for_vin("WF0XXXTTFXDM00001")["id"] == car["id"]
+
+
+def test_old_profile_of_another_protocol_is_not_taken_over(tmp_path):
+    """A profile from before fingerprints, used with CAN 11 bit, must not swallow a CAN 29 bit car
+    (on the test rig an i30's profile took over a Fiat Grande Punto)."""
+    usb = "/dev/ttyUSB0"
+    punto = _fp(protocol="7", ecus=("10",), pids=range(1, 30))
+    # the protocol of the last connection tells
+    st = Storage(tmp_path / "conn")
+    i30 = st.active()
+    st.update(i30["id"], connection={"port": usb, "protocol": "6"})
+    chosen = st.select_for_vin(None, port=usb, fingerprint=punto)
+    assert chosen["id"] != i30["id"] and st.get(i30["id"]).get("fingerprint") is None
+    # ...and so does the protocol in its saved health reports
+    st = Storage(tmp_path / "history")
+    i30 = st.active()
+    st.update(i30["id"], connection={"port": usb})
+    st.add_record(i30["id"], "health", "84/100", {"vehicle": {"protocol": "ISO 15765-4 (CAN 11/500)"}})
+    assert st.select_for_vin(None, port=usb, fingerprint=punto)["id"] != i30["id"]
+    # the same protocol is still taken over, as before
+    assert st.select_for_vin(None, port=usb, fingerprint=_fp(protocol="6", pids=range(1, 30)))["id"] == i30["id"]
+
+
+def test_protocol_id():
+    from obdruid.core.vehicle_id import protocol_id
+
+    assert protocol_id("ISO 15765-4 (CAN 29/500)") == "7"
+    assert protocol_id("ISO 9141-2") == "3"
+    assert protocol_id(None) == "" and protocol_id("something") == ""

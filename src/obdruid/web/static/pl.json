@@ -726,7 +726,9 @@
   "Pick a recording to play back in the Connection tab.": "Wybierz nagranie do odtworzenia w zakładce Połączenie.",
   "Replay": "Odtworzenie",
   "The recording is in use - disconnect first": "Nagranie jest w użyciu – najpierw się rozłącz",
-  "recording file": "nagranie"
+  "recording file": "nagranie",
+  "no VIN": "bez VIN",
+  "module {ids}": "moduł {ids}"
  },
  "patterns": [
   [

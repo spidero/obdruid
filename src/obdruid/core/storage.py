@@ -246,17 +246,42 @@ class Storage:
                 on_port = [v for v in same if port and (v.get("connection") or {}).get("port") == port]
                 chosen = (on_port or ([active] if active in same else []) or same)[0]
                 return self.activate(chosen["id"])
-            # profiles of other cars are out; the ones never fingerprinted may still be this car
-            no_vin = [v for v in no_vin if same_car(v.get("fingerprint"), fingerprint) is not False]
+            # profiles of other cars are out; the ones never fingerprinted may still be this car,
+            # unless the protocol they were used with says otherwise
+            no_vin = [v for v in no_vin if not self._other_car(v, fingerprint)]
         if port:
             for v in no_vin:
                 if (v.get("connection") or {}).get("port") == port:
                     return self.activate(v["id"])
-        if not active.get("vin") and same_car(active.get("fingerprint"), fingerprint) is not False:
+        if not active.get("vin") and not self._other_car(active, fingerprint):
             return active
         if len(no_vin) == 1:
             return self.activate(no_vin[0]["id"])
         return self.create("Car without VIN")
+
+    def _other_car(self, vehicle: dict, fingerprint: Optional[dict]) -> bool:
+        """True when the profile surely belongs to another car than the one with this fingerprint: the
+        fingerprints differ, or - for a profile from before fingerprints - the protocol of its last
+        connection or of its saved reports is not the car's protocol."""
+        from .vehicle_id import protocol_id, same_car
+
+        if not fingerprint:
+            return False
+        verdict = same_car(vehicle.get("fingerprint"), fingerprint)
+        if verdict is not None:
+            return not verdict
+        wanted = str(fingerprint.get("protocol") or "")
+        if not wanted:
+            return False
+        used = {str((vehicle.get("connection") or {}).get("protocol") or "")}
+        for meta in self.records(vehicle["id"], "health"):
+            try:
+                data = self.record(vehicle["id"], meta["id"]).get("data") or {}
+            except StorageError:
+                continue
+            used.add(protocol_id((data.get("vehicle") or {}).get("protocol")))
+        used.discard("")
+        return bool(used) and wanted not in used
 
     def _flag_simulator(self, vehicle_id: str, replay: bool = False) -> dict:
         data = self._load()
