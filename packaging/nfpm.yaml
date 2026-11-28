@@ -1,0 +1,53 @@
+# .deb and .rpm packages of the PyInstaller folder dist/OBDruid (no Python needed on the target).
+# Built by packaging/build-linux-packages.sh, which sets VERSION and PKG_ARCH (amd64 / arm64).
+name: obdruid
+arch: ${PKG_ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: 1
+section: utils
+priority: optional
+maintainer: Piotr Skwarna <piotr.skwarna@gmail.com>
+description: |
+  OBD-II diagnostics over an ELM327 adapter.
+  Live data, trouble codes with descriptions, freeze frame, monitor tests and a vehicle
+  health check; web interface, desktop window and command line (obdruid).
+vendor: OBDruid
+homepage: https://github.com/spidero/obdruid
+license: GPL-2.0-or-later
+
+contents:
+  - src: ./dist/OBDruid
+    dst: /opt/obdruid
+    type: tree
+  - src: /opt/obdruid/obdruid
+    dst: /usr/bin/obdruid
+    type: symlink
+  - src: ./packaging/obdruid.desktop
+    dst: /usr/share/applications/obdruid.desktop
+    file_info:
+      mode: 0644
+  - src: ./packaging/obdruid.png
+    dst: /usr/share/icons/hicolor/256x256/apps/obdruid.png
+    file_info:
+      mode: 0644
+  - src: ./LICENSE
+    dst: /usr/share/doc/obdruid/copyright
+    file_info:
+      mode: 0644
+
+# The desktop window uses the system's GTK + WebKit when it is there, else Chromium, else the browser.
+overrides:
+  deb:
+    recommends:
+      - python3-gi
+      - gir1.2-webkit2-4.1
+  rpm:
+    recommends:
+      - python3-gobject
+      - webkit2gtk4.1
+
+rpm:
+  summary: OBD-II diagnostics over an ELM327 adapter
+  group: Applications/System

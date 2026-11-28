@@ -13,6 +13,8 @@
   dashboard keeps the last 30 minutes, newest reading at the right edge, pauses in the data break the line.
 - **Save and load chart data:** *Save* on the dashboard writes the last 30 minutes of the tile charts to a
   file, *Load* shows it again (the live tiles keep running underneath).
+- **Linux packages `.deb` and `.rpm`** (x86_64 and ARM 64-bit) next to the AppImages: install with
+  `sudo apt install ./obdruid_*.deb` or `sudo dnf install ./obdruid-*.rpm`; `obdruid` command and a menu entry.
 - The simulator accepts 29 bit request addresses (`AT SH` with 6 or 8 digits).
 
 ### Fixed

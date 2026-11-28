@@ -126,13 +126,15 @@ Any ELM327 compatible adapter (USB, Bluetooth via `rfcomm`) should work through
 ### Without Python: ready-to-run downloads
 
 From version 0.6.0 every [release](https://github.com/spidero/obdruid/releases/latest) has builds that
-need no Python and no installation:
+need no Python – to unpack or start right away, and (from version 0.8.0) packages to install on Linux:
 
 | System | File | How to start |
 |---|---|---|
 | Windows 10/11 (64-bit) | `OBDruid-<version>-windows-x64.zip` | unpack, double-click `OBDruid.exe` |
 | Linux (64-bit PC) | `OBDruid-<version>-x86_64.AppImage` | `chmod +x OBDruid-*.AppImage`, then run it |
 | Linux on ARM (Raspberry Pi, Orange Pi, 64-bit) | `OBDruid-<version>-aarch64.AppImage` | same as above |
+| Debian, Ubuntu, Mint, Raspberry Pi OS (64-bit) | `obdruid_<version>-1_amd64.deb`, `obdruid_<version>-1_arm64.deb` | `sudo apt install ./obdruid_*.deb` |
+| Fedora, openSUSE, RHEL and similar | `obdruid-<version>-1.x86_64.rpm`, `obdruid-<version>-1.aarch64.rpm` | `sudo dnf install ./obdruid-*.rpm` (openSUSE: `sudo zypper install`) |
 
 - **Windows:** the app opens in its own window (Edge WebView2, part of Windows 10/11). The builds are not
   code-signed yet, so SmartScreen may say *Windows protected your PC* – choose *More info → Run anyway*.
@@ -147,6 +149,11 @@ need no Python and no installation:
   `./OBDruid-*.AppImage --sim info`, `./OBDruid-*.AppImage web --host 0.0.0.0`.
   No FUSE on your system? Add `--appimage-extract-and-run` as the first argument.
   Serial adapters need access to the port: `sudo usermod -aG dialout $USER`, then log in again.
+- **Linux .deb / .rpm:** the same program, installed into `/opt/obdruid`, with the `obdruid` command and
+  an *OBDruid* entry in the applications menu. The package manager also installs GTK with WebKit for the
+  window when it can (recommended packages), so the window works like in the AppImage. Updates: install the
+  newer package the same way. Remove: `sudo apt remove obdruid` / `sudo dnf remove obdruid`.
+  Your data stays in `~/.local/share/obdruid`. Serial adapters need the `dialout` group as above.
 - Try it without a car: tick *Simulator* in the *Connection* tab, or start with `--sim`.
 - **Code signing (Windows):** free code signing provided by [SignPath.io](https://about.signpath.io/),
   certificate by [SignPath Foundation](https://signpath.org/) – from the first release after the project is
